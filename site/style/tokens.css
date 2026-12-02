@@ -1,0 +1,108 @@
+/* ABOUTME: Design tokens: every colour (light, and dark under data-theme="dark", which app/theme.js sets), the fonts and the text sizes, as custom properties. */
+/* ABOUTME: Entry point: the first stylesheet site/index.html links; a kind's `colour` in data/schema.toml names one of these tokens (the build checks it exists). */
+
+/* The math font ships with the page (vendor/LICENSE.letesansmath): few machines have one, and MathML without it draws in a text font. */
+@font-face {
+  font-family: "Lete Sans Math";
+  font-weight: 400;
+  src: url("../vendor/letesansmath.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Lete Sans Math";
+  font-weight: 700;
+  src: url("../vendor/letesansmath-bold.woff2") format("woff2");
+}
+/* The text font ships too (vendor/LICENSE.notosans): one variable face, upright only. */
+@font-face {
+  font-family: "Noto Sans";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("../vendor/notosans-variable.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light;
+  --font: "Noto Sans", "Lete Sans Math", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --math: "Lete Sans Math", "STIX Two Math", "Cambria Math", math;
+
+  /* The page's reading size at scale 1; `+` and `-` step the scale (app/frame.js), app/main.js sets --scale, and everything
+     on the page is sized in em from it. Chrome (the top line, quick-open, the mentions pane) keeps its own size. */
+  --text-page: 15px;
+  --scale: 1;
+  --text-chrome: 15px;
+  /* The top line's height; the error banner sits just under it. */
+  --topbar-height: 35px;
+  /* How wide prose runs before it wraps: the page's column, centred in the reader. Tables and figures wider than it
+     grow out around its centre up to the page's box (--page-max at most, inside --page-gutter on each side). */
+  --measure: 60em;
+  --page-max: 1640px;
+  --page-gutter: 3em;
+
+  --bg: #f7f6f2;
+  --surface: #fcfcfb;
+  --surface-2: #f0eee8;
+  --surface-3: #e6e3db;
+  --ink: #16181b;
+  --ink-2: #52514e;
+  --ink-3: #63615c;
+  --line: #dcd9d0;
+  --line-2: #e9e7e0;
+  --hover: rgba(42, 120, 214, 0.07);
+  --shadow: 0 1px 2px rgba(20, 20, 20, 0.06), 0 6px 22px rgba(20, 20, 20, 0.08);
+  --scrim: rgba(30, 30, 28, 0.32);
+
+  --accent: #2a78d6;
+  --accent-ink: #1c5cab;
+  --accent-soft: rgba(42, 120, 214, 0.12);
+
+  /* Categorical colours: a kind names one in data/schema.toml. */
+  --cat-1: #2a78d6;
+  --cat-2: #eb6834;
+  --cat-3: #1baf7a;
+  --cat-4: #eda100;
+  --cat-5: #e87ba4;
+  --cat-6: #008300;
+  --cat-7: #4a3aa7;
+  --cat-8: #e34948;
+  --cat-other: #8f8c84;
+
+  --measured: #0ca30c;
+  --measured-ink: #0a7a0a;
+  --danger: #d03b3b;
+  --danger-bg: #fdf0ef;
+  /* What a raster figure sits on in dark mode, so a paper's white figure keeps its own background. */
+  --figure-plate: #ffffff;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131312;
+  --surface: #1a1a19;
+  --surface-2: #232321;
+  --surface-3: #2e2e2b;
+  --ink: #f3f2ee;
+  --ink-2: #c3c2b7;
+  --ink-3: #9a988f;
+  --line: #34342f;
+  --line-2: #2a2a27;
+  --hover: rgba(57, 135, 229, 0.12);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 26px rgba(0, 0, 0, 0.45);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --accent: #3987e5;
+  --accent-ink: #86b6ef;
+  --accent-soft: rgba(57, 135, 229, 0.18);
+  --cat-1: #3987e5;
+  --cat-2: #d95926;
+  --cat-3: #199e70;
+  --cat-4: #c98500;
+  --cat-5: #d55181;
+  --cat-6: #2a9d2a;
+  --cat-7: #9085e9;
+  --cat-8: #e66767;
+  --cat-other: #8a877f;
+  --danger-bg: #3a1d1b;
+  --measured-ink: #3cc33c;
+  --figure-plate: #f4f3ef;
+}

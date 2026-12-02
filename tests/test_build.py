@@ -1,0 +1,310 @@
+# ABOUTME: Unit tests of tools/build.py on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures), every error it must fail on, the site it writes and the bundle; also serve.py's URL and detached browser opener and check_refs's offline checks.
+# ABOUTME: Entry point: `PYTHONPATH=tools python3 -m unittest discover -s tests`; never reads or writes the real data/ or site/data/.
+import json
+import shutil
+import tempfile
+import subprocess
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import bib
+import build
+import check_refs
+import serve
+from wiki_fixture import SCHEMA, write_data
+
+
+def page_text(front: str, body: str = "Text.\n") -> str:
+    return f"+++\n{front}\n+++\n{body}"
+
+
+class _Fixture(unittest.TestCase):
+    def build(self, overrides=None):
+        with tempfile.TemporaryDirectory() as folder:
+            return build.build(write_data(Path(folder), overrides))
+
+    def assertFails(self, overrides, *fragments):
+        """The build reports an error holding every fragment."""
+        _, errors = self.build(overrides)
+        self.assertTrue(errors, "the build passed")
+        for fragment in fragments:
+            self.assertTrue(any(fragment in error for error in errors), f"no error holds {fragment!r}: {list(errors)}")
+
+
+class Derives(_Fixture):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.graph, cls.errors = build.build(write_data(Path(cls.folder.name)))
+        cls.pages = {page["id"]: page for page in cls.graph["pages"]}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def test_fixture_builds_clean(self):
+        self.assertEqual(list(self.errors), [])
+        self.assertEqual(self.graph["meta"]["counts"], {"pages": 5, "mentions": 8, "refs": 2})
+
+    def test_kind_is_the_directory_and_pages_sort_by_kind_then_title(self):
+        self.assertEqual([page["id"] for page in self.graph["pages"]],
+                         ["p-bit-array", "gibbs-sweep", "berkeley-ref", "first-argument", "open-question"])
+        self.assertEqual(self.pages["berkeley-ref"]["kind"], "reference")
+        self.assertEqual(self.graph["kinds"][0], {"id": "hardware", "label": "Hardware", "colour": "cat-1", "blurb": ""})
+
+    def test_mentions_are_derived_once_per_pair_and_skip_self_and_code(self):
+        mentions = {(mention["source"], mention["target"]) for mention in self.graph["mentions"]}
+        self.assertIn(("p-bit-array", "berkeley-ref"), mentions)        # [[berkeley-ref#the-chip]]
+        self.assertIn(("first-argument", "gibbs-sweep"), mentions)      # [[gibbs-sweep\|the sweep]] in a table cell
+        self.assertIn(("gibbs-sweep", "p-bit-array"), mentions)         # a link in the tagline
+        self.assertNotIn(("gibbs-sweep", "gibbs-sweep"), mentions)      # [[#open-points]] is this page
+        self.assertEqual(len(mentions), len(self.graph["mentions"]))
+        mentioned_by = sorted(mention["source"] for mention in self.graph["mentions"] if mention["target"] == "p-bit-array")
+        self.assertEqual(mentioned_by, ["berkeley-ref", "first-argument", "gibbs-sweep"])
+
+    def test_headings_in_order_with_slugs_and_none_from_code(self):
+        self.assertEqual(self.pages["gibbs-sweep"]["headings"], [
+            {"level": 2, "text": "Cost", "slug": "cost"},
+            {"level": 2, "text": "Open points", "slug": "open-points"},
+            {"level": 3, "text": "A deeper heading: µ-bits & code", "slug": "a-deeper-heading-bits-code"},
+        ])
+
+    def test_slug_rule(self):
+        self.assertEqual(build.slug("Where one neuron pays"), "where-one-neuron-pays")
+        self.assertEqual(build.slug("What the paper claims, and how far it carries"), "what-the-paper-claims-and-how-far-it-carries")
+        self.assertEqual(build.slug("  Énergie: 0.33 pJ / update (µW²)  "), "energie-0-33-pj-update-w2")
+        self.assertEqual(build.slug("**Bold** and `code`"), "bold-and-code")
+        self.assertEqual(build.slug("µ"), "")
+
+    def test_refs_gather_from_front_matter_citations_and_numbers(self):
+        self.assertEqual(self.pages["p-bit-array"]["refs"], ["2024patel_pass"])
+        self.assertEqual(self.pages["berkeley-ref"]["refs"], ["2026garg_multi"])
+        ref = next(ref for ref in self.graph["refs"] if ref["id"] == "2024patel_pass")
+        self.assertEqual((ref["label"], ref["url"], ref["cited_by"]), ("Patel 2024", "https://doi.org/10.1000/pass.2024", ["p-bit-array"]))
+        self.assertEqual(self.graph["meta"]["uncited_refs"], [])
+
+    def test_as_of_numbers_and_figures(self):
+        page = self.pages["p-bit-array"]
+        self.assertEqual(page["as_of"], "2026-12-01")
+        self.assertIsNone(self.pages["gibbs-sweep"]["as_of"])
+        self.assertEqual([number["source"] for number in page["numbers"]], ["modeled", "paper", "projected"])
+        self.assertEqual(self.pages["gibbs-sweep"]["figures"], {"figures/sweep.svg": {
+            "light": "data/figures/sweep-light.svg", "dark": "data/figures/sweep-dark.svg", "raster": False}})
+        self.assertEqual(self.pages["berkeley-ref"]["figures"]["figures/chip.png"]["raster"], True)
+
+
+class Fails(_Fixture):
+    """Every rule the build holds, broken once."""
+
+    def test_link_to_an_unknown_page(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "See [[nowhere]].\n")},
+                         "open-question.md", "[[nowhere]]: no page has the id 'nowhere'")
+
+    def test_link_to_an_unknown_heading(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "See [[gibbs-sweep#costs]].\n")},
+                         "page 'gibbs-sweep' has no heading 'costs'", "cost, open-points")
+
+    def test_link_to_an_unknown_heading_on_this_page(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "See [[#nothing]].\n")},
+                         "page 'open-question' has no heading 'nothing'")
+
+    def test_text_written_like_a_link_that_is_not_one(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "See [[Gibbs Sweep]].\n")},
+                         "[[Gibbs Sweep]] is not a link")
+
+    def test_unknown_ref_key(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "As [@nobody2020] says.\n")},
+                         "[@nobody2020] is not in refs.bib")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."\nrefs = ["nobody2020"]')},
+                         "refs: 'nobody2020' is not in refs.bib")
+
+    def test_missing_figure_and_missing_alt_text(self):
+        self.assertFails({"figures/chip.png": None}, "berkeley-ref.md", "figure 'figures/chip.png' is not a file")
+        self.assertFails({"figures/sweep-dark.svg": None}, "sweep-light.svg has no sweep-dark.svg")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "![](figures/chip.png)\n")},
+                         "has no alt text")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "![x](https://example.org/x.png)\n")},
+                         "is not figures/<file name>")
+
+    def test_note_without_a_summary(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "Text.\n\n> [!NOTE]\n> The body.\n")},
+                         "open-question.md:7", "[!NOTE] needs its summary on the same line")
+
+    def test_alert_type_other_than_note(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "> [!WARNING] Careful.\n")},
+                         "[!WARNING] is not an alert type")
+
+    def test_heading_inside_a_note(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "> [!NOTE] A summary.\n> ## Inside\n")},
+                         "a heading inside a note: '## Inside'")
+
+    def test_plain_quotes_and_notes_in_code_pass(self):
+        _, errors = self.build({"pages/open/open-question.md": page_text(
+            'title = "Q"\ntagline = "Q."', "> ## A quoted heading line\n\n```\n> [!TIP]\n```\n\n> [!NOTE] Fine.\n> Body.\n")})
+        self.assertEqual(list(errors), [])
+
+    def test_unknown_front_matter_key(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."\nstatus = "new"')},
+                         "unknown front-matter key 'status'")
+
+    def test_missing_title_or_tagline(self):
+        self.assertFails({"pages/open/open-question.md": page_text('tagline = "Q."')}, "missing title")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"')}, "missing tagline")
+
+    def test_as_of_must_be_a_date(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."\nas_of = "2026-12-01"')},
+                         "as_of = '2026-12-01' is not a date")
+
+    def test_duplicate_id_across_kinds(self):
+        self.assertFails({"pages/hardware/open-question.md": page_text('title = "Q2"\ntagline = "Q."')},
+                         "id 'open-question' is taken by data/pages/hardware/open-question.md")
+
+    def test_duplicate_heading(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "## Cost\n\n### Cost!\n")},
+                         "open-question.md:7", "has the anchor 'cost', as the heading on line 5 does")
+
+    def test_level_one_heading_and_setext_heading_and_linked_heading(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "# Big\n")},
+                         "the title is the page's only level-1 heading")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "Heading\n-------\n")},
+                         "a line of = or - right under text")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "## See [[gibbs-sweep]]\n")},
+                         "holds a [[link]] or [@cite]")
+
+    def test_numbers(self):
+        def with_number(number):
+            return {"pages/open/open-question.md": page_text(f'title = "Q"\ntagline = "Q."\nnumbers = [ {number} ]')}
+        self.assertFails(with_number('{ value = "1", unit = "W", label = "x", source = "guess" }'), "source = 'guess'")
+        self.assertFails(with_number('{ value = "1", unit = "W", label = "x", source = "paper" }'), "a paper number needs ref")
+        self.assertFails(with_number('{ value = "1", unit = "W", label = "x", source = "claimed" }'), "a claimed number needs ref")
+        self.assertFails(with_number('{ value = "1", unit = "W", label = "x", source = "projected" }'), "a projected number needs page")
+        self.assertFails(with_number('{ value = "1", unit = "W", label = "x", source = "projected", page = "nope" }'), "page 'nope' is not a page id")
+        self.assertFails(with_number('{ value = "1", label = "x", source = "measured", note = "y" }'), "unknown key 'note'")
+        self.assertFails(with_number('{ value = "1", label = "x", source = "paper", ref = "nobody" }'), "[@nobody] is not in refs.bib")
+
+    def test_unknown_kind_and_schema_rules(self):
+        self.assertFails({"pages/concept/thing.md": page_text('title = "T"\ntagline = "T."')}, "kind 'concept'")
+        self.assertFails({"schema.toml": build_schema_with('colour = "cat-1"', 'colour = "purple"')},
+                         "colour = 'purple' is not a token")
+        self.assertFails({"schema.toml": build_schema_with('  { id = "modeled", label = "modeled", blurb = "Our calculation." },\n', '')},
+                         "'modeled' is missing")
+
+    def test_math_outside_dollars(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "It costs $5.\n")},
+                         "a $ that opens no formula")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "Coupling J_ij here.\n")},
+                         "a subscript _ outside $…$")
+
+    def test_unicode_superscript_or_subscript_outside_math(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "It needs n² spins.\n")},
+                         "Unicode superscript or subscript '²' outside $…$", "write it as LaTeX, e.g. $n^3$")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Coupling J₁₂."')},
+                         "tagline: Unicode superscript or subscript '₁'")
+        self.assertFails({"pages/open/open-question.md": page_text(
+            'title = "Q"\ntagline = "Q."\nnumbers = [ { value = "2,100", unit = "µm²", label = "x", source = "measured" } ]')},
+                         "unit: Unicode superscript or subscript '²'")
+
+    def test_ascii_x_between_numbers(self):
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "A 16 x 16 grid.\n")},
+                         "x between numbers", "write ×")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "| shape |\n|---|\n| 25x5 |\n")},
+                         "body: x between numbers")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Chip, 2 x 2 mm"\ntagline = "Q."')},
+                         "title: x between numbers")
+        self.assertFails({"pages/open/open-question.md": page_text(
+            'title = "Q"\ntagline = "Q."\nnumbers = [ { value = "105 x 51", unit = "cells", label = "x", source = "measured" } ]')},
+                         "value: x between numbers")
+
+    def test_math_code_and_times_sign_pass(self):
+        body = ("Each spin has about $4n$ neighbours, $2n^3$ weights, area 2,100 µm$^2$; $$n^4 = 2 \\times 3$$\n"
+                "A 16 × 16 grid at 25 × 5, the `n²` and `0x10` in code, the ships x berths in words.\n\n"
+                "```\nshape = 25x5  # n²\n```\n")
+        front = ('title = "Chip, $n^2$ spins, 2 × 2 mm"\ntagline = "About $2n$ times, at 25 × 5."\n'
+                 'numbers = [ { value = "105 × 51", unit = "µm$^2$", label = "$J_{12}$ at 16 × 16", source = "measured" } ]')
+        _, errors = self.build({"pages/open/open-question.md": page_text(front, body)})
+        self.assertEqual(list(errors), [])
+
+    def test_bad_refs_bib(self):
+        self.assertFails({"refs.bib": "@article{broken,\n  title = {No close\n"}, "refs.bib", "never closes")
+
+
+def build_schema_with(old: str, new: str) -> str:
+    assert old in SCHEMA
+    return SCHEMA.replace(old, new, 1)
+
+
+class Writes(unittest.TestCase):
+    def test_site_and_bundle(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            graph, errors = build.build(write_data(root))
+            self.assertEqual(list(errors), [])
+            site = root / "site"
+            for relative in ("index.html", "style", "app", "vendor"):
+                source = build.SITE / relative
+                if source.is_dir():
+                    shutil.copytree(source, site / relative)
+                else:
+                    site.mkdir(exist_ok=True)
+                    (site / relative).write_bytes(source.read_bytes())
+            build.Write.site(graph, site)
+            written = json.loads((site / "data" / "graph.json").read_text(encoding="utf-8"))
+            self.assertEqual(written["meta"]["counts"]["pages"], 5)
+            self.assertTrue((site / "data" / "graph.js").read_text(encoding="utf-8").startswith("window.GRAPH = {"))
+            self.assertEqual(sorted(path.name for path in (site / "data" / "figures").iterdir()),
+                             ["chip.png", "sweep-dark.svg", "sweep-light.svg"])
+            bundle = build.Write.bundle(site, root / "dist")
+            html = bundle.read_text(encoding="utf-8")
+            self.assertNotIn('<script src="', html)
+            self.assertNotIn('<link rel="stylesheet"', html)
+            self.assertIn("data:image/png;base64,", html)
+            self.assertIn("data:font/woff2;base64,", html)
+
+
+class Serve(unittest.TestCase):
+    def test_hash_for(self):
+        graph = {"pages": [{"id": "berkeley-pass"}]}
+        self.assertEqual(serve.hash_for("berkeley-pass", graph), "p=berkeley-pass")
+        self.assertEqual(serve.hash_for("data/pages/reference/berkeley-pass.md", graph), "p=berkeley-pass")
+        self.assertEqual(serve.hash_for("berkeley-pass#the-single-chip", graph), "p=berkeley-pass&h=the-single-chip")
+        self.assertEqual(serve.hash_for("p=x&h=y", graph), "p=x&h=y")
+        with self.assertRaises(SystemExit):
+            serve.hash_for("nowhere", graph)
+
+    def test_open_browser_detached_with_xdg_open(self):
+        url = "http://127.0.0.1:8000/"
+        with mock.patch.object(serve.shutil, "which", return_value="/usr/bin/xdg-open"), \
+                mock.patch.object(serve.subprocess, "Popen") as popen, \
+                mock.patch.object(serve.webbrowser, "open") as browser_open:
+            serve.open_browser(url)
+        popen.assert_called_once_with(["/usr/bin/xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.DEVNULL, start_new_session=True)
+        browser_open.assert_not_called()
+
+    def test_open_browser_falls_back_without_xdg_open(self):
+        url = "http://127.0.0.1:8000/"
+        with mock.patch.object(serve.shutil, "which", return_value=None), \
+                mock.patch.object(serve.subprocess, "Popen") as popen, \
+                mock.patch.object(serve.webbrowser, "open") as browser_open:
+            serve.open_browser(url)
+        browser_open.assert_called_once_with(url)
+        popen.assert_not_called()
+
+
+class CheckRefs(unittest.TestCase):
+    def test_near_duplicate_titles_warn(self):
+        text = ("@misc{one, title = {Scaling Probabilistic Ising Machines}, author = {Garg, C.}, year = {2026}}\n"
+                "@misc{two, title = {Scaling Probabilistic Ising Machine}, author = {Garg, C.}, year = {2026}}\n")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "refs.bib"
+            path.write_text(text, encoding="utf-8")
+            refs, problems = bib.Refs.load(path)
+            entries, _ = bib.Bib.parse(text)
+        self.assertEqual([problem.level for problem in problems], ["warn", "warn"])  # no link on either
+        found = check_refs.Offline.findings(refs, {entry["_key"]: entry for entry in entries}, {"one", "two"})
+        self.assertTrue(any("nearly equals one" in problem.message for problem in found), found)
+
+
+if __name__ == "__main__":
+    unittest.main()

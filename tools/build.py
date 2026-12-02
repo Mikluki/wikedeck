@@ -1,0 +1,669 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+# ABOUTME: Compiles the wiki's data/ tree (pages, schema, refs, figures) into the one JSON file the viewer reads; any error and nothing is written.
+# ABOUTME: Entry point: `tools/build.py` (write site/data/), `--check` (validate only), `--bundle` (also dist/wiki.html, one file to send).
+"""Build the wiki.
+
+Source (data/, the only thing an author edits):
+
+    schema.toml              [meta] title, the kinds (label, colour token) and the number sources
+    refs.bib                 reference registry, BibTeX: the key is the id a page cites
+    pages/<kind>/<id>.md     one page per file: TOML front matter between `+++` lines, then Markdown
+    figures/                 what a page shows with ![what it shows](figures/x.svg)
+
+Output (site/data/, never edited by hand):
+
+    graph.json   every page, its headings, the mentions between pages, the refs; the viewer's only input
+    graph.js     the same as `window.GRAPH = ...`, so site/index.html opens from file://
+    figures/     the figures the pages show, by file name
+
+The one relation is derived: page A mentions page B when A's prose holds [[b]] (or [[b#heading]]);
+the viewer reads it both ways ("Mentioned by", the mentions pane). Every link, heading anchor, ref,
+figure and front-matter key is checked, and any error writes nothing.
+"""
+
+import argparse
+import base64
+import datetime
+import json
+import re
+import shutil
+import sys
+import tomllib
+import unicodedata
+from pathlib import Path
+
+from bib import REF_KEY, Refs
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+SITE = ROOT / "site"
+DIST = ROOT / "dist"
+TOKENS_CSS = SITE / "style" / "tokens.css"
+
+PAGES_DIR = "pages"
+FIGURES_DIR = "figures"
+# Where figures are copied, relative to site/; a figure's site path is this plus its file name.
+SITE_FIGURES_DIR = "data/figures"
+BUNDLE_NAME = "wiki.html"
+
+FRONT = re.compile(r"\A\+\+\+\n(.*?)\n\+\+\+\n?(.*)\Z", re.S)
+# A page id and a heading slug alike: lower-kebab-case.
+PAGE_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
+
+# ==== the page contract ====
+
+PAGE_KEYS = ("title", "tagline", "as_of", "refs", "numbers")
+REQUIRED_KEYS = ("title", "tagline")
+NUMBER_KEYS = ("value", "unit", "label", "source", "ref", "page")
+# Number sources the build attaches a rule to, and those schema.toml must declare.
+NUMBER_SOURCES_WITH_REF = ("paper", "claimed")
+NUMBER_SOURCE_WITH_PAGE = "projected"
+REQUIRED_SOURCES = ("measured", "projected", "modeled", "paper", "claimed")
+SCHEMA_TABLES = ("meta", "kind", "numbers")
+KIND_KEYS = ("id", "label", "colour", "blurb")
+
+FIGURE_MEDIA_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                      ".webp": "image/webp"}
+FIGURE_THEMES = ("light", "dark")
+
+# `[[id]]`, `[[id#slug]]`, `[[#slug]]` (this page), each with an optional `|shown text`; in a table
+# cell the bar is written `\|`. Groups: 1 the page id, 2 the heading slug, 3 the shown text.
+LINK = re.compile(r"\[\[([a-z0-9][a-z0-9-]*)?(?:#([a-z0-9][a-z0-9-]*))?(?:\\?\|([^\]\n]*))?\]\]")
+# Anything written like a link; each must be a LINK.
+LINK_LIKE = re.compile(r"\[\[[^\]\n]*\]\]")
+REF_CITE = re.compile(rf"\[@({REF_KEY})\]")
+MARKDOWN_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]*)\)")
+
+# Markdown structure: fences (``` or ~~~, three or more), ATX headings, setext underlines.
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+ATX_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$")
+SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+CODE_SPAN = re.compile(r"(`+).+?\1", re.S)
+# A blockquote line, its text after the `>`; and an alert marker opening it (only NOTE is one).
+QUOTE_LINE = re.compile(r"^ {0,3}> ?(.*)$")
+ALERT = re.compile(r"\[!([A-Za-z]+)\](.*)$")
+NOTE_ALERT = "NOTE"
+
+# Math is LaTeX between $…$ (and $$…$$ in Markdown), as pandoc reads it; \$ is a dollar sign.
+DISPLAY_MATH = re.compile(r"\$\$.+?\$\$", re.S)
+INLINE_MATH = re.compile(r"(?<!\\)\$(?=[^\s$])(?:\\.|[^\\$])*?(?<=[^\s\\])\$(?!\d)", re.S)
+URL = re.compile(r"<?https?://[^\s>)]+>?")
+LINK_TARGET = re.compile(r"\]\([^)\s]*\)")
+SUB_SUP_TAG = re.compile(r"</?su[bp]\b", re.I)
+SUBSCRIPT = re.compile(r"[A-Za-z0-9]_[A-Za-z0-9{]")
+UNICODE_SUP_SUB = re.compile(r"[\u2070-\u209f\u00b9\u00b2\u00b3]")
+ASCII_TIMES = re.compile(r"\d[ \t]*x[ \t]*\d")
+
+
+class Errors(list):
+    """Build errors (nothing is written) plus `notes`, which are reported but do not block."""
+
+    def __init__(self):
+        super().__init__()
+        self.notes = []
+
+    def add(self, where, message):
+        self.append(f"{where}: {message}")
+
+
+def listed(names) -> str:
+    return ", ".join(str(name) for name in names) or "(none)"
+
+
+def slug(text: str) -> str:
+    """A heading's anchor: accents folded, anything not ASCII dropped, lower case, every run of
+    other characters one `-`, none at either end. site/app/model.js (`model.slug`) computes the same."""
+    folded = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "-", folded.lower()).strip("-")
+
+
+def heading_label(text: str) -> str:
+    """A heading as quick-open and heading links show it: emphasis and code marks gone, math kept."""
+    return re.sub(r"\*\*|__|(?<!\\)\*|`", "", text).strip()
+
+
+# ==== Markdown structure ====
+
+
+def prose_lines(body: str):
+    """(line number, line, in_fence) for every line of `body`; fence lines count as inside."""
+    fence = None
+    for number, line in enumerate(body.split("\n"), 1):
+        opener = FENCE.match(line)
+        if fence is None and opener:
+            fence = opener.group(1)
+            yield number, line, True
+        elif fence is not None:
+            if opener and opener.group(1)[0] == fence[0] and len(opener.group(1)) >= len(fence) and not line.strip(" `~"):
+                fence = None
+            yield number, line, True
+        else:
+            yield number, line, False
+
+
+def without_code(body: str) -> str:
+    """The body with fenced blocks blanked and code spans spaced out, so a check reads only prose."""
+    lines = [("" if in_fence else line) for _, line, in_fence in prose_lines(body)]
+    return CODE_SPAN.sub(lambda span: " " * len(span.group(0)), "\n".join(lines))
+
+
+def headings(body: str, where: str, first_line: int, errors: Errors) -> list[dict]:
+    """Every heading of the body, in order: {level, text, slug}. A body holds `## ` to `###### `
+    only (the title is the page's one level 1), written with #; links and citations stay out.
+    `first_line` is the file's line number of the body's first line, for the messages."""
+    found, previous = [], ""
+    for number, line, in_fence in prose_lines(body):
+        number += first_line - 1
+        at = f"{where}:{number}"
+        if in_fence:
+            previous = ""
+            continue
+        heading = ATX_HEADING.match(line)
+        if heading:
+            level, text = len(heading.group(1)), heading.group(2).strip()
+            if level == 1:
+                errors.add(at, f"'# {text}': the title is the page's only level-1 heading; start the body's headings at ##")
+            elif LINK_LIKE.search(text) or REF_CITE.search(text):
+                errors.add(at, f"heading {text!r} holds a [[link]] or [@cite]; keep headings plain so their anchors are stable")
+            elif not slug(text):
+                errors.add(at, f"heading {text!r} has no letter or digit to make its anchor from")
+            else:
+                found.append({"level": level, "text": heading_label(text), "slug": slug(text), "_line": number})
+        elif (SETEXT_UNDERLINE.match(line) and previous.strip() and not LIST_ITEM.match(previous)
+              and "|" not in previous and not ATX_HEADING.match(previous)):
+            errors.add(at, "a line of = or - right under text makes a heading the build cannot anchor; "
+                           "write headings with ##, or leave a blank line above a rule")
+        previous = line
+    first = {}
+    for heading in found:
+        if heading["slug"] in first:
+            errors.add(f"{where}:{heading['_line']}", f"heading {heading['text']!r} has the anchor {heading['slug']!r}, "
+                                                      f"as the heading on line {first[heading['slug']]} does; rename one")
+        else:
+            first[heading["slug"]] = heading["_line"]
+    for heading in found:
+        del heading["_line"]
+    return found
+
+
+def check_notes(body: str, where: str, first_line: int, errors: Errors):
+    """A note is `> [!NOTE] summary` then `>` body lines: the summary is required, NOTE is the only
+    alert type, and a note holds no heading (its anchor would sit in a fold the heading folds ignore)."""
+    in_note = False
+    for number, line, in_fence in prose_lines(body):
+        at = f"{where}:{number + first_line - 1}"
+        quote = None if in_fence else QUOTE_LINE.match(line)
+        if quote is None:
+            in_note = False
+            continue
+        alert = ALERT.match(quote.group(1))
+        if alert and alert.group(1) != NOTE_ALERT:
+            errors.add(at, f"[!{alert.group(1)}] is not an alert type the wiki has; write [!{NOTE_ALERT}], or a plain > for a quotation")
+        elif alert:
+            in_note = True
+            if not alert.group(2).strip():
+                errors.add(at, f"[!{NOTE_ALERT}] needs its summary on the same line: > [!{NOTE_ALERT}] One-line summary.")
+        elif in_note and ATX_HEADING.match(quote.group(1)):
+            errors.add(at, f"a heading inside a note: {quote.group(1).strip()!r}; move it out of the note, or make it prose")
+
+
+# ==== notation ====
+
+
+class Notation:
+    """Every ^, subscript `_`, Unicode superscript or subscript and $ sits inside $…$ math, and a
+    product of numbers is written with ×, not x; code, links, citations and URLs are read past."""
+
+    PROSE_SKIPS = (DISPLAY_MATH, INLINE_MATH, LINK_LIKE, REF_CITE, URL, LINK_TARGET)
+    PLAIN_SKIPS = (INLINE_MATH, LINK_LIKE, REF_CITE, URL)
+
+    @staticmethod
+    def near(text: str, start: int) -> str:
+        return repr(text[max(0, start - 20):start + 20].replace("\n", " "))
+
+    @staticmethod
+    def check(text: str, skipped: tuple, where: str, field: str, errors: Errors):
+        if match := SUB_SUP_TAG.search(text):
+            errors.add(where, f"{field}: HTML <sub>/<sup> near {Notation.near(text, match.start())}; write the math as LaTeX in $…$")
+        rest = text
+        for pattern in skipped:
+            rest = pattern.sub(" ", rest)
+        rest = rest.replace("\\$", "  ")
+        for pattern, what in ((re.compile(r"\^"), "^"), (SUBSCRIPT, "a subscript _")):
+            if match := pattern.search(rest):
+                errors.add(where, f"{field}: {what} outside $…$ near {Notation.near(rest, match.start())}; "
+                                  "write math as LaTeX, e.g. $10^6$, $J_{ij}$, and a name in `code`")
+        if match := UNICODE_SUP_SUB.search(rest):
+            errors.add(where, f"{field}: Unicode superscript or subscript {match.group(0)!r} outside $…$ near "
+                              f"{Notation.near(rest, match.start())}; write it as LaTeX, e.g. $n^3$")
+        if match := ASCII_TIMES.search(rest):
+            errors.add(where, f"{field}: x between numbers near {Notation.near(rest, match.start())}; write ×, e.g. 2 × 2 mm")
+        if match := re.search(r"\$", rest):
+            errors.add(where, f"{field}: a $ that opens no formula near {Notation.near(rest, match.start())}; "
+                              "close the math, or write \\$ for a dollar sign")
+
+    @staticmethod
+    def markdown(text: str, where: str, field: str, errors: Errors):
+        Notation.check(without_code(text), Notation.PROSE_SKIPS, where, field, errors)
+
+    @staticmethod
+    def plain(text: str, where: str, field: str, errors: Errors):
+        if match := DISPLAY_MATH.search(text):
+            errors.add(where, f"{field}: display math $$…$$ near {Notation.near(text, match.start())}; a one-line field takes inline $…$ only")
+            return
+        Notation.check(text, Notation.PLAIN_SKIPS, where, field, errors)
+
+
+# ==== schema ====
+
+
+def css_tokens(path: Path = TOKENS_CSS) -> set[str]:
+    """The custom properties tokens.css defines, without the leading --."""
+    if not path.exists():
+        return set()
+    return set(re.findall(r"^\s*--([a-z0-9-]+)\s*:", path.read_text(encoding="utf-8"), re.M))
+
+
+def check_schema(schema: dict, where: str, tokens: set[str], errors: Errors) -> tuple[dict, dict]:
+    """The kinds and number sources by id, after reporting anything the build cannot honour."""
+    for key in schema:
+        if key not in SCHEMA_TABLES:
+            errors.add(where, f"unknown table or key {key!r}; schema.toml holds {listed(SCHEMA_TABLES)}")
+    if not str(schema.get("meta", {}).get("title", "")).strip():
+        errors.add(where, "[meta] needs a title (the index page's heading)")
+    kinds = {}
+    for kind in schema.get("kind", []):
+        kind_id = kind.get("id")
+        if not isinstance(kind_id, str) or not PAGE_ID.fullmatch(kind_id):
+            errors.add(where, f"a [[kind]] needs an id in lower-kebab-case: {kind}")
+            continue
+        for key in kind:
+            if key not in KIND_KEYS:
+                errors.add(where, f"kind {kind_id!r}: unknown key {key!r} (allowed: {listed(KIND_KEYS)})")
+        if not kind.get("label"):
+            errors.add(where, f"kind {kind_id!r} needs a label")
+        colour = kind.get("colour")
+        if not isinstance(colour, str) or colour not in tokens:
+            errors.add(where, f"kind {kind_id!r}: colour = {colour!r} is not a token in site/style/tokens.css (e.g. \"cat-1\")")
+        if kind_id in kinds:
+            errors.add(where, f"kind {kind_id!r} is declared twice")
+        kinds[kind_id] = {"id": kind_id, "label": kind.get("label", kind_id), "colour": colour, "blurb": kind.get("blurb", "")}
+    if not kinds:
+        errors.add(where, "no [[kind]] declared")
+    sources = {}
+    for source in schema.get("numbers", {}).get("sources", []):
+        if not source.get("id") or not source.get("label") or not source.get("blurb"):
+            errors.add(where, f"a [numbers] source needs id, label and blurb: {source}")
+            continue
+        sources[source["id"]] = source
+    for source_id in REQUIRED_SOURCES:
+        if source_id not in sources:
+            errors.add(where, f"[numbers] sources: {source_id!r} is missing")
+    return kinds, sources
+
+
+# ==== pages ====
+
+
+def load_page(path: Path, data_root: Path, errors: Errors) -> dict | None:
+    """One page file as {id, kind, source, front, body}, or None after reporting why it cannot be read."""
+    where = path.relative_to(data_root.parent).as_posix()
+    relative = path.relative_to(data_root / PAGES_DIR)
+    if len(relative.parts) != 2:
+        errors.add(where, f"a page lives at data/{PAGES_DIR}/<kind>/<id>.md")
+        return None
+    match = FRONT.match(path.read_text(encoding="utf-8"))
+    if not match:
+        errors.add(where, "missing +++ front matter (the file must start with a line '+++')")
+        return None
+    try:
+        front = tomllib.loads(match.group(1))
+    except tomllib.TOMLDecodeError as exc:
+        errors.add(where, f"front matter is not valid TOML: {exc}")
+        return None
+    return {"id": path.stem, "kind": relative.parts[0], "source": where, "front": front, "body": match.group(2),
+            "body_line": match.string.count("\n", 0, match.start(2)) + 1}
+
+
+def check_numbers(numbers, sources: dict, where: str, errors: Errors) -> list[dict]:
+    if not isinstance(numbers, list):
+        errors.add(where, "numbers must be a list of tables { value, unit, label, source, ... }")
+        return []
+    kept = []
+    for number in numbers:
+        if not isinstance(number, dict):
+            errors.add(where, f"number {number!r} must be a table {{ value, unit, label, source, ... }}")
+            continue
+        shown = number.get("value")
+        source = number.get("source")
+        if shown is None or shown == "":
+            errors.add(where, "a number without a value")
+        if source not in sources:
+            errors.add(where, f"number {shown!r}: source = {source!r}, want one of {listed(sources)}")
+        for key in number:
+            if key not in NUMBER_KEYS:
+                errors.add(where, f"number {shown!r}: unknown key {key!r} (allowed: {listed(NUMBER_KEYS)})")
+        if source in NUMBER_SOURCES_WITH_REF and not number.get("ref"):
+            errors.add(where, f"number {shown!r}: a {source} number needs ref = \"<key in refs.bib>\"")
+        if source == NUMBER_SOURCE_WITH_PAGE and not number.get("page"):
+            errors.add(where, f"number {shown!r}: a projected number needs page = \"<id of the page holding its model>\"")
+        for key in ("unit", "label"):
+            Notation.plain(str(number.get(key, "")), where, f"number {shown!r} {key}", errors)
+        Notation.plain(str(shown), where, "number value", errors)
+        kept.append({key: (str(entry) if key == "value" else entry) for key, entry in number.items()})
+    return kept
+
+
+def compile_page(raw: dict, kinds: dict, sources: dict, errors: Errors) -> dict:
+    where, front = raw["source"], raw["front"]
+    if not PAGE_ID.fullmatch(raw["id"]):
+        errors.add(where, f"file name {raw['id']!r} is not a lower-kebab-case id (a-z, 0-9, -)")
+    if raw["kind"] not in kinds:
+        errors.add(where, f"kind {raw['kind']!r} (the directory {PAGES_DIR}/{raw['kind']}/) is not a [[kind]] in schema.toml ({listed(kinds)})")
+    for key in front:
+        if key not in PAGE_KEYS:
+            errors.add(where, f"unknown front-matter key {key!r}; a page holds {listed(PAGE_KEYS)}")
+    for key in REQUIRED_KEYS:
+        if not isinstance(front.get(key), str) or not front[key].strip():
+            errors.add(where, f"missing {key} (one line of text)")
+    for key in REQUIRED_KEYS:
+        if isinstance(front.get(key), str):
+            if "\n" in front[key].strip():
+                errors.add(where, f"{key} is one line")
+            Notation.plain(front[key], where, key, errors)
+    as_of = front.get("as_of")
+    if as_of is not None and (type(as_of) is not datetime.date):
+        errors.add(where, f"as_of = {as_of!r} is not a date; write it unquoted: as_of = 2026-12-01")
+        as_of = None
+    refs = front.get("refs", [])
+    if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
+        errors.add(where, "refs must be a list of refs.bib keys")
+        refs = []
+    Notation.markdown(raw["body"], where, "body", errors)
+    check_notes(raw["body"], where, raw["body_line"], errors)
+    return {
+        "id": raw["id"],
+        "kind": raw["kind"],
+        "title": str(front.get("title", raw["id"])).strip(),
+        "tagline": str(front.get("tagline", "")).strip(),
+        "as_of": as_of.isoformat() if as_of else None,
+        "numbers": check_numbers(front.get("numbers", []), sources, where, errors),
+        "refs": list(dict.fromkeys(refs)),
+        "body": raw["body"].strip("\n"),
+        "headings": headings(raw["body"], where, raw["body_line"], errors),
+        "figures": {},
+        "source": where,
+    }
+
+
+def page_mentions(page: dict, pages_by_id: dict, ref_ids: set, errors: Errors) -> list[str]:
+    """Check every [[link]] and [@cite] of a page's prose; return the other pages it mentions (links to), in order."""
+    where = page["source"]
+    prose = without_code(page["body"])
+    targets = []
+    for link_text in LINK_LIKE.findall(prose) + LINK_LIKE.findall(page["tagline"]):
+        link = LINK.fullmatch(link_text)
+        if not link or not (link.group(1) or link.group(2)):
+            errors.add(where, f"{link_text} is not a link: write [[page-id]], [[page-id#heading-slug]], [[#heading-slug]], "
+                              "each with an optional |shown text")
+            continue
+        target_id, heading_slug = link.group(1) or page["id"], link.group(2)
+        target = pages_by_id.get(target_id)
+        if target is None:
+            errors.add(where, f"{link_text}: no page has the id {target_id!r}")
+            continue
+        if heading_slug and heading_slug not in {heading["slug"] for heading in target["headings"]}:
+            errors.add(where, f"{link_text}: page {target_id!r} has no heading {heading_slug!r} "
+                              f"(its anchors: {listed(heading['slug'] for heading in target['headings'])})")
+            continue
+        if target_id != page["id"] and target_id not in targets:
+            targets.append(target_id)
+    cited = REF_CITE.findall(prose)
+    for number in page["numbers"]:
+        if number.get("ref"):
+            cited.append(number["ref"])
+        holder = number.get("page")
+        if holder is not None and holder not in pages_by_id:
+            errors.add(where, f"number {number.get('value')!r}: page {holder!r} is not a page id")
+    for ref in cited:
+        if ref not in ref_ids:
+            errors.add(where, f"[@{ref}] is not in refs.bib")
+        elif ref not in page["refs"]:
+            page["refs"].append(ref)
+    for ref in page["refs"]:
+        if ref not in ref_ids and ref not in cited:
+            errors.add(where, f"refs: {ref!r} is not in refs.bib")
+    return targets
+
+
+def checked_figure(target: str, where: str, data_root: Path, errors: Errors) -> dict[str, Path] | None:
+    """The figure's file for each theme, or None after reporting why `target` names none.
+
+    `figures/x.svg` alone serves both themes; `figures/x-light.svg` with `figures/x-dark.svg`, one each.
+    """
+    authored = Path(target)
+    if len(authored.parts) != 2 or authored.parts[0] != FIGURES_DIR:
+        errors.add(where, f"image {target!r} is not {FIGURES_DIR}/<file name>: every figure is a file directly in data/{FIGURES_DIR}/")
+        return None
+    if authored.suffix.lower() not in FIGURE_MEDIA_TYPES:
+        errors.add(where, f"image {target!r} is not a type the viewer shows ({listed(FIGURE_MEDIA_TYPES)})")
+        return None
+    variants = {theme: authored.with_name(f"{authored.stem}-{theme}{authored.suffix}") for theme in FIGURE_THEMES}
+    present = [theme for theme in FIGURE_THEMES if (data_root / variants[theme]).is_file()]
+    if (data_root / authored).is_file():
+        if present:
+            errors.add(where, f"figure {target!r} is ambiguous: keep {authored.name} alone, or only its -light and -dark pair")
+            return None
+        return {theme: data_root / authored for theme in FIGURE_THEMES}
+    if not present:
+        errors.add(where, f"figure {target!r} is not a file in data/ (nor its -light / -dark pair)")
+        return None
+    if len(present) == 1:
+        missing = next(theme for theme in FIGURE_THEMES if theme not in present)
+        errors.add(where, f"figure {target!r}: {variants[present[0]].name} has no {variants[missing].name}; a pair needs both")
+        return None
+    return {theme: data_root / variants[theme] for theme in FIGURE_THEMES}
+
+
+def page_figures(page: dict, data_root: Path, errors: Errors) -> list[tuple[str, Path]]:
+    """Fill the page's `figures` (an image's target -> {light, dark, raster}); return (site path, file) pairs to copy."""
+    pairs = []
+    for image in MARKDOWN_IMAGE.finditer(without_code(page["body"])):
+        alt, target = image.group(1).strip(), image.group(2)
+        if not alt:
+            errors.add(page["source"], f"image {image.group(0)!r} has no alt text; write what it shows: ![what it shows]({target})")
+        if target in page["figures"]:
+            continue
+        files = checked_figure(target, page["source"], data_root, errors)
+        if files is None:
+            continue
+        page["figures"][target] = {theme: f"{SITE_FIGURES_DIR}/{files[theme].name}" for theme in FIGURE_THEMES}
+        page["figures"][target]["raster"] = Path(target).suffix.lower() != ".svg"
+        pairs += [(page["figures"][target][theme], files[theme]) for theme in FIGURE_THEMES]
+    return pairs
+
+
+# ==== build ====
+
+
+class Graph(dict):
+    """graph.json as a dict, plus `figure_sources` (a figure's site path -> its file in data/figures/), not part of the JSON."""
+
+    figure_sources: dict
+
+
+def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph, Errors]:
+    """The graph from one data/ tree, and every error found in it (any error: write nothing)."""
+    errors = Errors()
+    base = data_root.parent
+    schema_path = data_root / "schema.toml"
+    schema = {}
+    if not schema_path.exists():
+        errors.add(schema_path.relative_to(base), "file is missing")
+    else:
+        try:
+            schema = tomllib.loads(schema_path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            errors.add(schema_path.relative_to(base), f"not valid TOML: {exc}")
+    kinds, sources = check_schema(schema, schema_path.relative_to(base).as_posix(), css_tokens(tokens_css), errors)
+
+    refs_path = data_root / "refs.bib"
+    refs, ref_problems = Refs.load(refs_path) if refs_path.exists() else ([], [])
+    if not refs_path.exists():
+        errors.add(refs_path.relative_to(base), "file is missing")
+    for problem in ref_problems:
+        (errors if problem.level == "error" else errors.notes).append(problem.text(refs_path.relative_to(base).as_posix()))
+    ref_ids = {ref["id"] for ref in refs}
+
+    raw_pages = [raw for path in sorted((data_root / PAGES_DIR).rglob("*.md")) if (raw := load_page(path, data_root, errors))]
+    first_path = {}
+    for raw in raw_pages:
+        if raw["id"] in first_path:
+            errors.add(raw["source"], f"id {raw['id']!r} is taken by {first_path[raw['id']]}; ids are unique across kinds")
+        else:
+            first_path[raw["id"]] = raw["source"]
+    pages = [compile_page(raw, kinds, sources, errors) for raw in raw_pages]
+    kind_rank = {kind_id: index for index, kind_id in enumerate(kinds)}
+    pages.sort(key=lambda page: (kind_rank.get(page["kind"], len(kind_rank)), page["title"].casefold(), page["id"]))
+    pages_by_id = {}
+    for page in pages:
+        pages_by_id.setdefault(page["id"], page)
+
+    mentions, figure_sources = [], {}
+    for page in pages:
+        for target_id in page_mentions(page, pages_by_id, ref_ids, errors):
+            mentions.append({"source": page["id"], "target": target_id})
+        figure_sources.update(page_figures(page, data_root, errors))
+
+    cited = {ref_id for page in pages for ref_id in page["refs"]}
+    for ref in refs:
+        ref["cited_by"] = [page["id"] for page in pages if ref["id"] in page["refs"]]
+        del ref["_line"]
+
+    graph = Graph({
+        "meta": {
+            "title": schema.get("meta", {}).get("title", ""),
+            "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+            "counts": {"pages": len(pages), "mentions": len(mentions), "refs": len(refs)},
+            "uncited_refs": sorted(ref_ids - cited),
+        },
+        "kinds": list(kinds.values()),
+        "number_sources": {key: schema.get("numbers", {}).get(key, "") for key in ("label", "question")}
+                          | {"values": list(sources.values())},
+        "pages": pages,
+        "mentions": mentions,
+        "refs": refs,
+    })
+    graph.figure_sources = figure_sources
+    return graph, errors
+
+
+# ==== write ====
+
+
+class Write:
+    # The page's data script (site/index.html), which the bundle writes from graph.json with its figures inlined.
+    GRAPH_SCRIPT = "data/graph.js"
+    STYLE_ASSET_MEDIA_TYPES = {".woff2": "font/woff2"}
+    STYLE_ASSET_URL = re.compile(r"url\(\s*(['\"]?)([^'\")]+)\1\s*\)")
+
+    @staticmethod
+    def data_uri(path: Path, media_types: dict[str, str]) -> str:
+        media_type = media_types.get(path.suffix.lower())
+        if media_type is None:
+            raise ValueError(f"{path}: the bundle inlines only {', '.join(media_types)} files here")
+        return f"data:{media_type};base64,{base64.b64encode(path.read_bytes()).decode('ascii')}"
+
+    @staticmethod
+    def site(graph: Graph, site_root: Path = SITE):
+        """graph.json, graph.js and the figures (the figures folder is rewritten, so a dropped figure goes)."""
+        out = site_root / "data"
+        out.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(graph, ensure_ascii=False, indent=1)
+        (out / "graph.json").write_text(text + "\n", encoding="utf-8")
+        (out / "graph.js").write_text(f"window.GRAPH = {text};\n", encoding="utf-8")
+        figures_out = site_root / SITE_FIGURES_DIR
+        shutil.rmtree(figures_out, ignore_errors=True)
+        figures_out.mkdir(parents=True, exist_ok=True)
+        for site_path, figure_path in graph.figure_sources.items():
+            shutil.copyfile(figure_path, site_root / site_path)
+
+    @staticmethod
+    def inlined_graph(site_root: Path) -> str:
+        """site/data/graph.json as a script, each figure file a data URI instead of a path."""
+        graph = json.loads((site_root / "data" / "graph.json").read_text(encoding="utf-8"))
+        for page in graph["pages"]:
+            for figure in page["figures"].values():
+                for theme in FIGURE_THEMES:
+                    figure[theme] = Write.data_uri(site_root / figure[theme], FIGURE_MEDIA_TYPES)
+        return f"window.GRAPH = {json.dumps(graph, ensure_ascii=False)};"
+
+    @staticmethod
+    def inlined_stylesheet(stylesheet: Path) -> str:
+        def asset(match):
+            target = match.group(2)
+            if target.startswith(("data:", "http:", "https:", "//", "#")):
+                return match.group(0)
+            return f'url("{Write.data_uri(stylesheet.parent / target, Write.STYLE_ASSET_MEDIA_TYPES)}")'
+
+        return Write.STYLE_ASSET_URL.sub(asset, stylesheet.read_text(encoding="utf-8"))
+
+    @staticmethod
+    def bundle(site_root: Path = SITE, dist_root: Path = DIST) -> Path:
+        """index.html with every local script and stylesheet inlined (data, figures and fonts included)."""
+        html = (site_root / "index.html").read_text(encoding="utf-8")
+
+        def script(match):
+            src = match.group(1)
+            source = Write.inlined_graph(site_root) if src == Write.GRAPH_SCRIPT else (site_root / src).read_text(encoding="utf-8")
+            return "<script>\n" + source.replace("</script", "<\\/script") + "\n</script>"
+
+        def style(match):
+            return f"<style>\n{Write.inlined_stylesheet(site_root / match.group(1))}\n</style>"
+
+        html = re.sub(r'<script src="([^":]+)"></script>', script, html)
+        html = re.sub(r'<link rel="stylesheet" href="([^":]+)">', style, html)
+        dist_root.mkdir(exist_ok=True)
+        path = dist_root / BUNDLE_NAME
+        path.write_text(html, encoding="utf-8")
+        return path
+
+
+# ==== CLI ====
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build the wiki: data/ -> site/data/graph.json.")
+    parser.add_argument("--check", action="store_true", help="validate only, write nothing")
+    parser.add_argument("--bundle", action="store_true", help=f"also write dist/{BUNDLE_NAME}, one self-contained file")
+    args = parser.parse_args()
+
+    graph, errors = build()
+    if errors:
+        for error in errors:
+            print(f"error: {error}", file=sys.stderr)
+        print(f"{len(errors)} error(s); nothing written", file=sys.stderr)
+        return 1
+    summary = ", ".join(f"{count} {name}" for name, count in graph["meta"]["counts"].items())
+    for note in errors.notes:
+        print(f"note: {note}")
+    if graph["meta"]["uncited_refs"]:
+        print(f"note: cited by no page: {listed(graph['meta']['uncited_refs'])}")
+    if args.check:
+        print(f"ok: {summary}")
+        return 0
+    Write.site(graph)
+    print(f"wrote site/data/graph.json: {summary}")
+    if args.bundle:
+        path = Write.bundle()
+        print(f"wrote {path.relative_to(ROOT)} ({path.stat().st_size // 1024} KB)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

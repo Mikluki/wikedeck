@@ -1,0 +1,126 @@
+/* ABOUTME: Everything around the page: the window's layout (reader, mentions divider, mentions pane), the top line (its crumb), quick-open, the keys dialog, the toast, the error banner. */
+/* ABOUTME: Entry point: linked by site/index.html after tokens.css; chrome keeps --text-chrome, the page's text size never moves it. */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg); color: var(--ink); font-family: var(--font); font-size: var(--text-chrome); line-height: 1.45;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+kbd {
+  font-family: var(--font); font-size: 0.82em; font-weight: 600; color: var(--ink-2);
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 0.35em; background: var(--surface);
+}
+math { font-family: var(--math); }
+
+/* ==== the top line ==== */
+
+.topbar {
+  display: flex; align-items: center; gap: 6px; flex: none; height: var(--topbar-height); padding: 0 10px 0 18px;
+  border-bottom: 1px solid var(--line-2); background: var(--surface);
+}
+/* The crumb gives way, its title cut with an ellipsis, so the buttons on the right never move. */
+.crumb { display: flex; align-items: baseline; gap: 0.5em; flex: 0 1 auto; min-width: 0; white-space: nowrap; font-weight: 700; letter-spacing: 0.01em; }
+.crumb-kind { flex: none; color: var(--ink); text-decoration: none; }
+.crumb-kind:hover { color: var(--accent-ink); }
+.crumb-separator { flex: none; color: var(--ink-3); font-weight: 500; }
+.crumb-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.spacer { flex: 1; }
+.topbar .tool { flex: none; }
+.tool {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-2);
+}
+.tool:hover { border-color: var(--accent); color: var(--accent-ink); }
+.tool.icon { width: 26px; justify-content: center; padding: 0; font-size: 1.1em; }
+.search-button { min-width: 180px; justify-content: space-between; color: var(--ink-3); }
+.icon-button { border: 0; background: none; font-size: 1.4em; line-height: 1; padding: 2px 6px; color: var(--ink-3); border-radius: 4px; }
+.icon-button:hover { color: var(--ink); background: var(--hover); }
+
+/* ==== reader, mentions divider, mentions pane ==== */
+
+.layout { display: flex; flex: 1; min-height: 0; --mentions-width: 380px; }
+.reader { flex: 1; min-width: 0; overflow: auto; outline: none; }
+.mentions-divider { flex: none; width: 7px; cursor: col-resize; background: var(--bg); border-left: 1px solid var(--line); touch-action: none; }
+.mentions-divider:hover, .mentions-divider:focus-visible { background: var(--accent-soft); outline: none; }
+.mentions-divider[hidden], .mentions-pane[hidden] { display: none; }
+.mentions-pane { flex: none; width: var(--mentions-width); display: flex; flex-direction: column; background: var(--surface); min-width: 0; font-size: 16px; }
+.mentions-head {
+  display: flex; align-items: center; justify-content: space-between; flex: none; padding: 8px 8px 6px 16px;
+  color: var(--ink-3); font-weight: 650; font-size: 0.86em; text-transform: uppercase; letter-spacing: 0.06em;
+}
+.mentions-body { flex: 1; overflow: auto; padding: 4px 12px 16px 4px; }
+.mentions-note, .mentions-legend { margin: 12px 12px 0 16px; color: var(--ink-3); font-size: 0.92em; }
+.mentions-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+/* The page and the pages one mention away: arcs and dots in an SVG under a list of rows of the same height. */
+.mentions-map { position: relative; }
+.mentions-arcs { position: absolute; left: 0; top: 0; overflow: visible; }
+.mentions-rows { list-style: none; margin: 0; padding: 0; }
+.mentions-row { height: var(--row); display: flex; align-items: center; padding-left: calc(var(--dot-x) + 16px); min-width: 0; }
+.mentions-row a { color: var(--ink); text-decoration: none; min-width: 0; display: block; padding: 3px 6px; margin-left: -6px; border-radius: 5px; }
+.mentions-row a:hover { background: var(--hover); color: var(--accent-ink); }
+.mentions-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mentions-row.is-self { font-weight: 700; font-size: 1.04em; }
+.mentions-row.is-in a { color: var(--ink-2); }
+.mentions-group { color: var(--ink-3); font-size: 0.8em; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; align-items: flex-end; padding-bottom: 4px; }
+.mentions-arc { fill: none; stroke-width: 1.6; }
+.mentions-arc-out, .mentions-arc-both { stroke: var(--ink-2); }
+.mentions-arc-in { stroke: var(--ink-3); stroke-dasharray: 4 3; }
+.mentions-arrowhead-out { fill: var(--ink-2); }
+.mentions-arrowhead-in { fill: var(--ink-3); }
+.mentions-dot { stroke: var(--surface); stroke-width: 2; }
+.mentions-dot.is-self { stroke: var(--ink); stroke-width: 2.5; }
+.mentions-legend-in { color: var(--ink-3); }
+.mentions-legend-out { color: var(--ink-2); }
+
+/* ==== dialogs ==== */
+
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); padding: 0; }
+dialog::backdrop { background: var(--scrim); }
+.quick-open { width: min(820px, 92vw); margin-top: 10vh; font-size: 17px; }
+.quick-open input {
+  width: 100%; border: 0; border-bottom: 1px solid var(--line); padding: 16px 20px; font: inherit; font-size: 1.15em;
+  background: transparent; color: var(--ink); outline: none;
+}
+.quick-results { list-style: none; margin: 0; padding: 6px; max-height: 58vh; overflow: auto; }
+.quick-item { display: flex; align-items: baseline; gap: 10px; padding: 7px 12px; border-radius: 6px; cursor: pointer; min-width: 0; }
+.quick-item[aria-selected="true"] { background: var(--accent-soft); }
+.quick-item .kind-dot { flex: none; align-self: center; }
+.quick-item.level-3 { padding-left: 30px; }
+.quick-item.level-4, .quick-item.level-5, .quick-item.level-6 { padding-left: 46px; }
+.quick-mark { color: var(--ink-3); font-weight: 600; flex: none; }
+.quick-label { flex: none; max-width: 62%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+.quick-open[data-mode="pages"] .quick-label { font-weight: 700; }
+.quick-context { flex: 1; min-width: 0; color: var(--ink-3); font-size: 0.88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.quick-none { padding: 10px 14px; color: var(--ink-3); }
+.quick-hint { border-top: 1px solid var(--line-2); padding: 8px 18px; color: var(--ink-3); font-size: 0.82em; }
+
+.keys-dialog { width: min(640px, 92vw); padding: 8px 24px 18px; font-size: 16px; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; }
+.dialog-head h2 { font-size: 1.2em; margin: 10px 0; }
+.keys-dialog dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 6px 0 12px; }
+.keys-dialog dt { white-space: nowrap; }
+.keys-dialog dd { margin: 0; color: var(--ink-2); }
+.dialog-note { color: var(--ink-3); font-size: 0.92em; margin: 0; }
+
+/* ==== messages ==== */
+
+.toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); padding: 8px 16px; border-radius: 8px;
+  background: var(--ink); color: var(--bg); box-shadow: var(--shadow); z-index: 20;
+}
+.toast[hidden] { display: none; }
+.error-banner {
+  position: fixed; left: 16px; right: 16px; top: calc(var(--topbar-height) + 8px); max-height: 50vh; overflow: auto; z-index: 30;
+  border: 1px solid var(--danger); border-radius: 8px; background: var(--danger-bg); padding: 8px 14px; font-size: 14px;
+}
+.error-banner[hidden] { display: none; }
+.error-head { display: flex; align-items: center; gap: 6px; }
+.error-head .icon-button { margin-left: auto; }
+.error-banner ul { margin: 6px 0 0; padding-left: 18px; font-family: var(--mono); font-size: 12.5px; }
+.fatal { margin: 40px; padding: 16px; border: 1px solid var(--danger); border-radius: 8px; background: var(--danger-bg); white-space: pre-wrap; }
+.fatal[hidden] { display: none; }
+
+.kind-dot { display: inline-block; width: 0.62em; height: 0.62em; border-radius: 50%; background: var(--kind); flex: none; }

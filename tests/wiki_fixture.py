@@ -1,0 +1,210 @@
+# ABOUTME: A small data/ tree in the page format (schema, refs, five pages across the kinds, linking each other, with headings, tables, math, numbers, figures and notes), written to a temp dir for tests.
+# ABOUTME: Entry point: write_data(root, overrides=None) -> the data dir; an override maps a path under data/ to new text (or None to delete it); tests never read the real data/.
+import struct
+import zlib
+from pathlib import Path
+
+SCHEMA = '''
+[meta]
+title = "Fixture wiki"
+
+[[kind]]
+id = "hardware"
+label = "Hardware"
+colour = "cat-1"
+
+[[kind]]
+id = "algorithm"
+label = "Algorithms"
+colour = "cat-3"
+
+[[kind]]
+id = "reference"
+label = "References"
+colour = "cat-2"
+
+[[kind]]
+id = "story"
+label = "Stories"
+colour = "cat-7"
+
+[[kind]]
+id = "open"
+label = "Open"
+colour = "cat-other"
+
+[numbers]
+label = "Number source"
+question = "Where does this number come from?"
+sources = [
+  { id = "measured", label = "measured", blurb = "A run of ours." },
+  { id = "modeled", label = "modeled", blurb = "Our calculation." },
+  { id = "projected", label = "projected", blurb = "Our cost model." },
+  { id = "paper", label = "paper", blurb = "A published result." },
+  { id = "claimed", label = "claimed", blurb = "A company's own figure." },
+]
+'''
+
+REFS = '''
+@article{2024patel_pass,
+  title   = {{PASS}: An Asynchronous Probabilistic Processor},
+  author  = {Patel, Saavan and Salahuddin, Sayeef},
+  journal = {Some Journal},
+  year    = {2024},
+  doi     = {10.1000/pass.2024},
+}
+
+@misc{2026garg_multi,
+  title  = {Scaling Probabilistic {Ising} Machines},
+  author = {Garg, Chirag},
+  year   = {2026},
+}
+'''
+
+# Wide enough that its box scrolls sideways at any window size.
+WIDE_TABLE = ("| " + " | ".join(f"column {index} with a long header" for index in range(14)) + " |\n"
+              + "|" + "---|" * 14 + "\n"
+              + "| " + " | ".join(f"value {index} in mW" for index in range(14)) + " |\n")
+
+PAGES = {
+    "pages/hardware/p-bit-array.md": f'''+++
+title = "p-bit array"
+tagline = "Many p-bits on one die, each updating on its own noise."
+as_of = 2026-12-01
+numbers = [
+  {{ value = "0.33", unit = "pJ", label = "per update", source = "modeled" }},
+  {{ value = "12.6", unit = "mW", label = "one chip", source = "paper", ref = "2024patel_pass" }},
+  {{ value = "4", unit = "W", label = "board", source = "projected", page = "gibbs-sweep" }},
+]
++++
+The array runs a [[gibbs-sweep]] in place; the chip is in [[berkeley-ref#the-chip]].
+
+## Wide table
+
+{WIDE_TABLE}
+## Area
+
+Most area is the sum [@2024patel_pass].
+
+## Power budget
+
+| part | share of current (%) |
+|---|---|
+| noise | 89 |
+| sum | 1 |
+''',
+    "pages/algorithm/gibbs-sweep.md": '''+++
+title = "Gibbs sweep"
+tagline = "Update every variable once, in order; see [[p-bit-array]]."
++++
+One sweep of $N$ updates; the local field is $h_i = \\sum_j J_{ij} s_j$.
+
+$$E = -\\sum_{i<j} J_{ij} s_i s_j$$
+
+![A sweep, drawn per theme](figures/sweep.svg)
+
+*A caption under the figure.*
+
+## Cost
+
+Each update reads $k$ weights. See [[#open-points|the open points]] and [[open-question]].
+
+> [!NOTE] Reads only, as [[#open-points]] says; writes add $k$ more.
+> A short body that shows open.
+
+> [!NOTE] Why reads dominate, at length.
+> Line one of the reasons.
+> Line two.
+> Line three.
+> Line four makes it long.
+
+> [!NOTE] The reads per part, in a table.
+> | part | reads per update (count) |
+> |---|---|
+> | sum | 1 |
+
+> [!NOTE] The sweep again, as a figure.
+> ![The sweep inside a note](figures/sweep.svg)
+
+> A plain quotation, not a note.
+
+## Open points
+
+What `[[not-a-page]]` would do is a question; code is not checked.
+
+```
+[[also-not-checked]]
+## not a heading
+```
+
+### A *deeper* heading: µ-bits & `code`
+
+Text.
+''',
+    "pages/reference/berkeley-ref.md": '''+++
+title = "Berkeley chip"
+tagline = "An outside chip."
+refs = ["2026garg_multi"]
++++
+## The chip
+
+![The chip, a raster figure](figures/chip.png)
+
+It feeds [[p-bit-array|the array]].
+
+## Results
+
+Claims.
+''',
+    "pages/story/first-argument.md": '''+++
+title = "The first argument"
+tagline = "One argument, in order."
+as_of = 2026-11-30
++++
+## Step one
+
+| step | page |
+|---|---|
+| sweep | [[gibbs-sweep\\|the sweep]] |
+| array | [[p-bit-array#power-budget]] |
+
+## Step two
+
+Then [[berkeley-ref]].
+''',
+    "pages/open/open-question.md": '''+++
+title = "Open question"
+tagline = "Does the sweep need a clock?"
++++
+Nothing yet.
+''',
+}
+
+SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120"><rect width="400" height="120" fill="{fill}"/></svg>\n'
+
+
+def png_bytes(width: int = 64, height: int = 32) -> bytes:
+    """A small grey PNG, so the fixture holds a raster figure without a binary file in the repo."""
+    def chunk(tag: bytes, payload: bytes) -> bytes:
+        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF)
+    rows = b"".join(b"\x00" + b"\x90" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def write_data(root: Path, overrides: dict | None = None) -> Path:
+    data = Path(root) / "data"
+    files = {"schema.toml": SCHEMA, "refs.bib": REFS, **PAGES,
+             "figures/sweep-light.svg": SVG.format(fill="#dddddd"), "figures/sweep-dark.svg": SVG.format(fill="#222222"),
+             "figures/chip.png": png_bytes()}
+    files.update(overrides or {})
+    for relative, content in files.items():
+        if content is None:
+            continue
+        path = data / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            path.write_bytes(content)
+        else:
+            path.write_text(content, encoding="utf-8")
+    return data

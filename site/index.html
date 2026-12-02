@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!-- ABOUTME: The wiki viewer: a thin top line (where the reader is, then the buttons), the page filling the window, the mentions pane beside it (closed by default), the quick-open and keys dialogs, then classic scripts in dependency order. -->
+<!-- ABOUTME: Entry point: open from disk after tools/build.py, through tools/serve.py, or as dist/wiki.html (tools/build.py --bundle). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Wiki</title>
+<link rel="stylesheet" href="style/tokens.css">
+<link rel="stylesheet" href="style/chrome.css">
+<link rel="stylesheet" href="style/page.css">
+<!-- The theme is set before the first paint, so a dark page never flashes light. -->
+<script src="app/theme.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <!-- Where the reader is: "kind :: title" on a page (the kind links the index), the wiki's title on the index; page.js fills it. -->
+  <nav id="crumb" class="crumb" aria-label="Where you are"></nav>
+  <span class="spacer"></span>
+  <button type="button" id="open-search" class="tool search-button" title="Jump to a page (ff or /); to a heading: fs or Ctrl-K">Jump to</button>
+  <button type="button" id="toggle-theme" class="tool icon" title="Light or dark (t)" aria-label="Light or dark">◐</button>
+  <button type="button" id="open-keys" class="tool icon" title="Keys (?)" aria-label="Keys">?</button>
+</header>
+<div id="layout" class="layout">
+  <main id="reader" class="reader" tabindex="-1"><article id="page" class="page"></article></main>
+  <div id="mentions-divider" class="mentions-divider" role="separator" aria-orientation="vertical" aria-label="Mentions pane width (drag, or arrow keys)" tabindex="0" hidden></div>
+  <aside id="mentions-pane" class="mentions-pane" aria-label="Mentions" hidden>
+    <div class="mentions-head"><span>Mentions</span><button type="button" class="icon-button mentions-close" title="Close (gm)" aria-label="Close">×</button></div>
+    <div class="mentions-body"></div>
+  </aside>
+</div>
+
+<!-- Its mode (pages or headings) sets data-mode, the placeholder, the labels and the hint's end: quickopen.js MODES. -->
+<dialog id="quick-open" class="quick-open">
+  <input type="text" autocomplete="off" spellcheck="false"
+         role="combobox" aria-expanded="true" aria-controls="quick-results" aria-autocomplete="list">
+  <ul id="quick-results" class="quick-results" role="listbox"></ul>
+  <div class="quick-hint"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>J</kbd> <kbd>K</kbd> move · <kbd>Enter</kbd> go · <kbd>Esc</kbd> close · <span class="quick-mode-hint"></span></div>
+</dialog>
+
+<dialog id="keys" class="keys-dialog" aria-label="Keys">
+  <div class="dialog-head"><h2>Keys</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div>
+  <dl>
+    <dt><kbd>ff</kbd> <kbd>/</kbd></dt><dd>jump to a page by its title; arrows (or Shift-J Shift-K) and Enter pick, Tab swaps pages and headings, Esc closes</dd>
+    <dt><kbd>fs</kbd> <kbd>Ctrl-K</kbd></dt><dd>jump to a heading: any page's, this page's first</dd>
+    <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>scroll down / up a few lines; hold to keep scrolling</dd>
+    <dt><kbd>d</kbd> <kbd>u</kbd></dt><dd>scroll down / up half a page; hold to keep stepping</dd>
+    <dt><kbd>gg</kbd> <kbd>G</kbd></dt><dd>start / end of the page</dd>
+    <dt><kbd>]</kbd> <kbd>[</kbd></dt><dd>next / previous heading on this page (skipping folded ones)</dd>
+    <dt><kbd>zm</kbd> <kbd>zl</kbd></dt><dd>fold all (only the top headings show) / unfold all; a click on a folded heading (▸) opens it</dd>
+    <dt><kbd>za</kbd></dt><dd>fold / unfold the section at the top of the window</dd>
+    <dt><kbd>H</kbd> <kbd>L</kbd></dt><dd>back / forward through pages</dd>
+    <dt><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></dt><dd>larger / smaller / normal text</dd>
+    <dt><kbd>gm</kbd></dt><dd>the mentions pane: what mentions this page and what it mentions; drag its edge to resize</dd>
+    <dt><kbd>gh</kbd></dt><dd>the index of every page</dd>
+    <dt><kbd>t</kbd></dt><dd>light / dark</dd>
+    <dt><kbd>?</kbd></dt><dd>this list</dd>
+  </dl>
+  <p class="dialog-note">The address bar names the page and heading, so a link opens exactly here. The <strong>#</strong> beside a heading links to it and copies the link.</p>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<div id="errors" class="error-banner" role="alert" hidden></div>
+<pre id="fatal" class="fatal" hidden></pre>
+
+<script src="vendor/marked.umd.js"></script>
+<script src="vendor/temml.min.js"></script>
+<script src="data/graph.js"></script>
+<!-- The model knows nothing of the page; the frame holds the route, the preferences and the DOM builder; markdown, page, quick-open, the mentions pane and the keys build on them. -->
+<script src="app/model.js"></script>
+<script src="app/frame.js"></script>
+<script src="app/markdown.js"></script>
+<script src="app/page.js"></script>
+<script src="app/quickopen.js"></script>
+<script src="app/mentions-pane.js"></script>
+<script src="app/keys.js"></script>
+<script src="app/main.js"></script>
+</body>
+</html>
