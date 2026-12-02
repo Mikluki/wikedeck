@@ -1,5 +1,5 @@
 // ABOUTME: The reading view: renders the route's page (title, tagline, as of, numbers, body, references, mentioned by) or the derived index (title, tagline, as of), and the top line's crumb (kind :: title), then scrolls to the route's heading (opening the folds around it) or back to where the reader was.
-// ABOUTME: Its body's headings fold: each heading and what lies under it is a section.fold whose .fold-body hides (hidden="until-found", so find-in-page still reveals it); every render starts unfolded.
+// ABOUTME: Its body's headings fold: each heading and what lies under it is a section.fold whose .fold-body hides (hidden="until-found", so find-in-page still reveals it); every render starts unfolded. Printing opens every fold, note and Mentioned by, and closes them again after.
 // ABOUTME: Entry point: WIKI.page.mount(reader, article, crumb) once; it follows the frame's 'route' event; WIKI.page.landing (the heading a jump is still on its way to), .isFolded(heading), .toggleFold(heading), .foldAll(heading), .unfoldAll(heading) for the keys.
 (function () {
   'use strict';
@@ -276,7 +276,7 @@
       event.preventDefault();
       const route = { page: shownPageId, heading: anchor.parentElement.dataset.slug };
       frame.go(route);
-      frame.copyLink(route);
+      frame.copyToClipboard(frame.absoluteHref(route), 'Link copied', 'Link is in the address bar');
       return;
     }
     // A click on a folded heading's text (not a link in it) opens it.
@@ -312,6 +312,40 @@
     }, 150);
   }
 
+  // ==== printing ====
+
+  // Ctrl-P prints the whole page: on 'beforeprint' every heading fold, note and the Mentioned by
+  // fold opens; on 'afterprint' each closes again as it was, and the reader is back at its place
+  // (page.css's print rules hide the chrome).
+  let printRestores = []; // what 'afterprint' undoes, one function each
+
+  function restoreAfterPrint() {
+    printRestores.forEach((restore) => restore());
+    printRestores = [];
+  }
+
+  function openForPrint() {
+    restoreAfterPrint(); // a second 'beforeprint' with none after the first
+    const scrollTop = reader.scrollTop;
+    article.querySelectorAll('.fold-body[hidden]').forEach((foldBody) => {
+      const hiddenValue = foldBody.getAttribute('hidden');
+      foldBody.removeAttribute('hidden');
+      printRestores.push(() => foldBody.setAttribute('hidden', hiddenValue));
+    });
+    article.querySelectorAll('details.note:not([open]), .mentioned-by details:not([open])').forEach((details) => {
+      details.open = true;
+      printRestores.push(() => (details.open = false));
+    });
+    // paper prints light (tokens.css): a figure drawn per theme prints its light file
+    article.querySelectorAll('img.figure').forEach((image) => {
+      const shownFile = image.getAttribute('src');
+      if (shownFile === image.dataset.light) return;
+      image.setAttribute('src', image.dataset.light);
+      printRestores.push(() => image.setAttribute('src', shownFile));
+    });
+    printRestores.push(() => (reader.scrollTop = scrollTop));
+  }
+
   page.mount = function (readerElement, articleElement, crumbElement) {
     reader = readerElement;
     article = articleElement;
@@ -319,6 +353,8 @@
     article.addEventListener('click', onClick);
     reader.addEventListener('scroll', onScroll, { passive: true });
     frame.on('route', show);
+    window.addEventListener('beforeprint', openForPrint);
+    window.addEventListener('afterprint', restoreAfterPrint);
     show({ route: frame.route, previous: null });
   };
 })();

@@ -551,6 +551,10 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
             "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
             "counts": {"pages": len(pages), "mentions": len(mentions), "refs": len(refs)},
             "uncited_refs": sorted(ref_ids - cited),
+            # Where the page files are, for the viewer's `cc`: the pages directory from the repo root, and the
+            # repo root on this machine (Write.bundle drops it: the bundle is sent to others).
+            "pages_dir": (data_root / PAGES_DIR).relative_to(base).as_posix(),
+            "repo_root": base.resolve().as_posix(),
         },
         "kinds": list(kinds.values()),
         "number_sources": {key: schema.get("numbers", {}).get(key, "") for key in ("label", "question")}
@@ -595,8 +599,9 @@ class Write:
 
     @staticmethod
     def inlined_graph(site_root: Path) -> str:
-        """site/data/graph.json as a script, each figure file a data URI instead of a path."""
+        """site/data/graph.json as a script, each figure file a data URI instead of a path, without the local repo root."""
         graph = json.loads((site_root / "data" / "graph.json").read_text(encoding="utf-8"))
+        del graph["meta"]["repo_root"]  # a path on this machine, not for the people the bundle goes to
         for page in graph["pages"]:
             for figure in page["figures"].values():
                 for theme in FIGURE_THEMES:

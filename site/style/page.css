@@ -1,4 +1,4 @@
-/* ABOUTME: The page as read and presented: one column centred in the reader, its head (title, tagline, as of, numbers), the body's prose, notes and its folds, tables and figures growing out around the column's centre (wider still, a table scrolls in its own box), figures (raster ones on a plate), references, mentioned by, and the index. */
+/* ABOUTME: The page as read and presented: one column centred in the reader, its head (title, tagline, as of, numbers), the body's prose, notes and its folds, tables and figures growing out around the column's centre (wider still, a table scrolls in its own box), figures (raster ones on a plate), references, mentioned by, and the index; and the page printed. */
 /* ABOUTME: Entry point: linked by site/index.html after chrome.css; every size here is in em of the page's text size (--text-page times --scale), so `+` and `-` scale the whole page. */
 
 /* The page's box: the reader's width, up to --page-max, centred; a container, so what is inside can size from its width. */
@@ -155,3 +155,16 @@
 .index-title { font-weight: 650; flex: none; max-width: 45%; }
 .index-tagline { flex: 1; min-width: 0; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .index-as-of { flex: none; color: var(--ink-3); font-size: 0.85em; }
+
+/* ==== printing (Ctrl-P; page.js opens every fold, note and Mentioned by first) ==== */
+
+@media print {
+  /* The paper's width, the column filling it; no run-out below the end (on screen it lets a jump bring the last
+     heading to the top; on paper it was a blank last page). */
+  .page { max-width: none; padding: 0; --page-gutter: 0px; --measure: 100cqw; }
+  .page::after { content: none; }
+  .anchor, .fold > [data-slug]::before, .page details.note > summary::before { display: none; }
+  .flash { animation: none; }
+  .table-wrap, .page img.figure, .page-body p:has(> img.figure), .number, .math-display, .page pre { break-inside: avoid; }
+  .page-body :is(h2, h3, h4, h5, h6), .references h2, .mentioned-by h2 { break-after: avoid; }
+}

@@ -1,4 +1,4 @@
-// ABOUTME: The keyboard: `ff` and `/` quick-open's pages, `fs` and Ctrl-K its headings, `fd` link hints (hints.js), `j` `k` scroll a few lines (held: smoothly on), `u` `d` half a page, `gg` `G` start and end, `gm` the mentions pane, `gh` the index, `[` `]` previous and next heading (the ones not folded away), `zm` `zl` fold and unfold all, `za` the fold being read (a folded heading at the top, else the last heading above a quarter of the way down; that heading shows its `#`), `H` `L` back and forward, `+` `-` `0` text size, `t` light or dark, `?` the list of keys.
+// ABOUTME: The keyboard: `ff` and `/` quick-open's pages, `fs` and Ctrl-K its headings, `fd` link hints (hints.js), `j` `k` scroll a few lines (held: smoothly on), `u` `d` half a page, `gg` `G` start and end, `gm` the mentions pane, `gh` the index, `[` `]` previous and next heading (the ones not folded away), `zm` `zl` fold and unfold all, `za` the fold being read (a folded heading at the top, else the last heading above a quarter of the way down; that heading shows its `#`), `H` `L` back and forward, `cc` the page's file path onto the clipboard, `+` `-` `0` text size, `t` light or dark, `?` the list of keys.
 // ABOUTME: Entry point: WIKI.keys.mount(keysDialog) once; the top line's buttons call the same actions.
 (function () {
   'use strict';
@@ -194,9 +194,20 @@
     document.getElementById('reader').scrollTop = 0;
   }
 
+  // `cc`: the shown page's file path (its `source`, data/pages/<kind>/<id>.md), on the index the
+  // pages directory; absolute where the build gave the repo root (site/data), from the repo root
+  // in the bundle (which does not carry it).
+  function copyFilePath() {
+    const meta = WIKI.model.meta;
+    const shown = frame.route.page ? WIKI.model.page(frame.route.page) : null;
+    const repoPath = shown ? shown.source : meta.pages_dir;
+    const filePath = meta.repo_root ? meta.repo_root + '/' + repoPath : repoPath;
+    frame.copyToClipboard(filePath, 'Path copied', 'Clipboard refused; the path: ' + filePath);
+  }
+
   keys.showKeys = () => (keysDialog.open ? keysDialog.close() : keysDialog.showModal());
 
-  // A prefix (`g`, `f`, `z`) only starts a pair: the second key within PREFIX_WAIT_MS picks the action;
+  // A prefix (`g`, `f`, `z`, `c`) only starts a pair: the second key within PREFIX_WAIT_MS picks the action;
   // Esc or any other key cancels.
   const PREFIX_WAIT_MS = 1000;
   const PREFIX_ACTIONS = {
@@ -209,7 +220,8 @@
         const heading = zaTarget();
         if (heading) WIKI.page.toggleFold(heading);
       }
-    }
+    },
+    c: { c: () => copyFilePath() }
   };
   const MODIFIER_KEYS = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'];
   let prefixKey = null; // the prefix waiting for its second key

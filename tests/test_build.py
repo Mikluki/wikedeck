@@ -1,4 +1,4 @@
-# ABOUTME: Unit tests of tools/build.py on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures), every error it must fail on, the site it writes and the bundle; also serve.py's URL and detached browser opener and check_refs's offline checks.
+# ABOUTME: Unit tests of tools/build.py on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures), every error it must fail on, the site it writes (with the repo root) and the bundle (without it); also serve.py's URL and detached browser opener and check_refs's offline checks.
 # ABOUTME: Entry point: `PYTHONPATH=tools python3 -m unittest discover -s tests`; never reads or writes the real data/ or site/data/.
 import json
 import shutil
@@ -251,6 +251,9 @@ class Writes(unittest.TestCase):
             build.Write.site(graph, site)
             written = json.loads((site / "data" / "graph.json").read_text(encoding="utf-8"))
             self.assertEqual(written["meta"]["counts"]["pages"], 6)
+            # The repo root on this machine, for the viewer's `cc`; the bundle (sent to others) leaves it out.
+            self.assertEqual(written["meta"]["repo_root"], root.resolve().as_posix())
+            self.assertEqual(written["meta"]["pages_dir"], "data/pages")
             self.assertTrue((site / "data" / "graph.js").read_text(encoding="utf-8").startswith("window.GRAPH = {"))
             self.assertEqual(sorted(path.name for path in (site / "data" / "figures").iterdir()),
                              ["chip.png", "sweep-dark.svg", "sweep-light.svg"])
@@ -260,6 +263,9 @@ class Writes(unittest.TestCase):
             self.assertNotIn('<link rel="stylesheet"', html)
             self.assertIn("data:image/png;base64,", html)
             self.assertIn("data:font/woff2;base64,", html)
+            self.assertNotIn('"repo_root"', html)
+            self.assertNotIn(root.resolve().as_posix(), html)
+            self.assertIn('"pages_dir": "data/pages"', html)
 
 
 class Serve(unittest.TestCase):

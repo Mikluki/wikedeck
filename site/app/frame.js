@@ -1,5 +1,5 @@
 // ABOUTME: The view state and what every layer above shares: the route (page and heading) in the URL hash, the reader's preferences (text size, mentions pane) in localStorage, an event bus, and the DOM builder.
-// ABOUTME: Entry point: WIKI.frame.init() at boot; .go(route, options), .href(route), .route, .prefs, .setPref(name, value), .on(event, handler), .el(tag, attrs, children).
+// ABOUTME: Entry point: WIKI.frame.init() at boot; .go(route, options), .href(route), .route, .prefs, .setPref(name, value), .on(event, handler), .el(tag, attrs, children), .copyToClipboard(copiedText, copiedMessage, refusedMessage).
 (function () {
   'use strict';
   const WIKI = window.WIKI;
@@ -200,12 +200,12 @@
     toastTimer = setTimeout(() => (toast.hidden = true), 1600);
   };
 
-  // The link to `route` onto the clipboard; where the browser refuses, it is in the address bar.
-  frame.copyLink = function (route) {
-    const link = frame.absoluteHref(route);
-    const done = () => frame.toast('Link copied');
-    const refused = () => frame.toast('Link is in the address bar');
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, refused);
+  // `copiedText` onto the clipboard, then a toast: `copiedMessage`, or where the browser refuses,
+  // `refusedMessage` (where else the reader finds it). The link of a heading's `#`, the file path of `cc`.
+  frame.copyToClipboard = function (copiedText, copiedMessage, refusedMessage) {
+    const copied = () => frame.toast(copiedMessage);
+    const refused = () => frame.toast(refusedMessage);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(copiedText).then(copied, refused);
     else refused();
   };
 

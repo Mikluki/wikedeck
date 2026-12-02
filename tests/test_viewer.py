@@ -1,8 +1,10 @@
-# ABOUTME: Browser tests of the viewer on the fixture wiki, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages by title or kind, a title first, and headings, Tab between them, Shift-J Shift-K move), links and Back (picked jumps, a citation and gg G are history entries, `[` `]` and picking the shown heading again are not; Back returns to the place, Forward redoes the jump), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl, za on the section being read and again on a folded heading at the top, its target's `#` shown as the reader moves, a click, jumps opening them, `[` `]` past them, unfolded on return), link hints (fd: only links, citations and details folds in view, one label per destination across page and pane, a label follows its link or citation, a note's or Mentioned by's label toggles its fold with no route, two-letter labels, Esc, a letter matching none, a scroll, the mentions pane), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index.
+# ABOUTME: Browser tests of the viewer on the fixture wiki, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages by title or kind, a title first, and headings, Tab between them, Shift-J Shift-K move), links and Back (picked jumps, a citation and gg G are history entries, `[` `]` and picking the shown heading again are not; Back returns to the place, Forward redoes the jump), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl, za on the section being read and again on a folded heading at the top, its target's `#` shown as the reader moves, a click, jumps opening them, `[` `]` past them, unfolded on return), link hints (fd: only links, citations and details folds in view, one label per destination across page and pane, a label follows its link or citation, a note's or Mentioned by's label toggles its fold with no route, two-letter labels, Esc, a letter matching none, a scroll, the mentions pane), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index, `cc` (the file path, absolute or from the repo root, a refused clipboard), printing (folds, notes and Mentioned by open, chrome hidden, light, all restored after; no blank last page in the PDF).
 # ABOUTME: Entry point: `PYTHONPATH=tools uv run --with playwright python -m unittest discover -s tests`; skipped when Playwright or its browser is missing.
+import re
 import shutil
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 import build
@@ -760,7 +762,7 @@ class Viewer(unittest.TestCase):
         self.page.keyboard.press("?")
         self.assertTrue(self.page.is_visible("#keys"))
         listed = self.page.locator("#keys dt").all_inner_texts()
-        for key in ("ff", "/", "fs", "fd", "Ctrl-K", "j", "k", "u", "d", "gg", "G", "H", "L", "gm", "gh", "]", "[", "zm", "zl", "za", "+", "-", "0", "t", "?"):
+        for key in ("ff", "/", "fs", "fd", "Ctrl-K", "j", "k", "u", "d", "gg", "G", "H", "L", "gm", "gh", "]", "[", "zm", "zl", "za", "cc", "+", "-", "0", "t", "?"):
             self.assertTrue(any(key in row.split() for row in listed), key)
         self.assertNotIn("Alt", self.page.inner_text("#keys"))
         self.assertIn("the mentions pane", self.page.inner_text("#keys"))
@@ -1318,6 +1320,126 @@ class Viewer(unittest.TestCase):
         self.press("f", "d")
         summaries = [badge["summary"] for badge in self.hint_badges() if badge["summary"]]
         self.assertFalse(any("Reads only" in summary for summary in summaries))
+
+    # ==== cc: the file path ====
+
+    def stub_clipboard(self, refuse=False):
+        """navigator.clipboard as a list (window.copiedTexts), or one that refuses every write."""
+        self.page.evaluate("(refuse) => { window.copiedTexts = []; Object.defineProperty(navigator, 'clipboard', { configurable: true,"
+                           " value: { writeText: (copiedText) => refuse ? Promise.reject(new Error('refused'))"
+                           " : (window.copiedTexts.push(copiedText), Promise.resolve()) } }); }", refuse)
+
+    def copied_by_cc(self):
+        self.page.evaluate("document.getElementById('toast').hidden = true")
+        self.press("c", "c")
+        self.page.wait_for_selector("#toast:not([hidden])")
+        return self.page.evaluate("window.copiedTexts"), self.page.inner_text("#toast")
+
+    def test_cc_copies_the_pages_file_path_absolute_from_the_site(self):
+        root = self.site.parent.resolve().as_posix()
+        self.open("p=p-bit-array&h=area")
+        self.stub_clipboard()
+        self.assertEqual(self.copied_by_cc(), ([f"{root}/data/pages/hardware/p-bit-array.md"], "Path copied"))
+        self.assertEqual(self.hash(), "#p=p-bit-array&h=area")  # copying goes nowhere
+        self.open()
+        self.stub_clipboard()
+        self.assertEqual(self.copied_by_cc(), ([f"{root}/data/pages"], "Path copied"))
+
+    def test_cc_in_the_bundle_copies_the_path_from_the_repo_root(self):
+        self.open("p=gibbs-sweep", base=self.bundle)
+        self.stub_clipboard()
+        self.assertEqual(self.copied_by_cc(), (["data/pages/algorithm/gibbs-sweep.md"], "Path copied"))
+
+    def test_cc_where_the_clipboard_refuses_shows_the_path(self):
+        self.open("p=gibbs-sweep", base=self.bundle)
+        self.stub_clipboard(refuse=True)
+        copied, toast = self.copied_by_cc()
+        self.assertEqual(copied, [])
+        self.assertIn("data/pages/algorithm/gibbs-sweep.md", toast)
+
+    def test_c_waits_for_its_second_key(self):
+        self.open("p=gibbs-sweep")
+        self.stub_clipboard()
+        self.press("c", "j")  # cancelled: j neither copies nor scrolls
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.evaluate("window.copiedTexts"), [])
+        self.assertEqual(self.scroll_top(), 0)
+
+    # ==== printing ====
+
+    def print_state(self):
+        """Each heading fold's `hidden`, each note's and Mentioned by's open, and the reader's scroll."""
+        return self.page.evaluate("""({
+            folds: Array.from(document.querySelectorAll('.fold-body')).map((foldBody) => foldBody.getAttribute('hidden')),
+            details: Array.from(document.querySelectorAll('#page details')).map((details) => details.open),
+            scroll: document.getElementById('reader').scrollTop })""")
+
+    def test_printing_opens_every_fold_and_hides_the_chrome_then_restores(self):
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.open("p=gibbs-sweep")
+        self.press("g", "m")
+        self.page.click('[data-slug="open-points"]')  # unfolded: a no-op click
+        self.press("z", "m")
+        self.page.click('[data-slug="cost"]')  # one fold open again, the others folded
+        self.page.evaluate("document.getElementById('reader').scrollTop = 120")
+        self.page.wait_for_timeout(100)
+        before = self.print_state()
+        self.assertIn(None, before["folds"])
+        self.assertIn("until-found", before["folds"])
+        self.assertEqual(before["details"][-1], False)  # Mentioned by, closed
+        self.assertIn(True, before["details"])  # a short note, open
+        self.page.emulate_media(media="print")
+        self.page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+        printing = self.print_state()
+        self.assertEqual(set(printing["folds"]), {None})
+        self.assertEqual(set(printing["details"]), {True})
+        shown = "(selector) => Array.from(document.querySelectorAll(selector)).some((element) => element.getClientRects().length > 0)"
+        for selector in (".topbar", ".mentions-pane", ".mentions-divider", ".anchor", "#toast"):
+            self.assertFalse(self.page.evaluate(shown, selector), selector)
+        self.assertEqual(self.page.evaluate("getComputedStyle(document.querySelector('.page'), '::after').content"), "none")
+        self.page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+        self.page.emulate_media(media="screen")
+        self.assertEqual(self.print_state(), before)
+        self.assertTrue(self.page.is_visible(".topbar"))
+        self.assertTrue(self.page.is_visible(".mentions-pane"))
+
+    def test_printing_in_dark_prints_light_figures_and_colours(self):
+        self.open("p=gibbs-sweep")
+        if self.page.evaluate("document.documentElement.dataset.theme") != "dark":
+            self.page.keyboard.press("t")
+        self.page.click('details.note summary:has-text("as a figure")')
+        figure = 'details.note img.figure'
+        self.assertTrue(self.page.get_attribute(figure, "src").endswith("sweep-dark.svg"))
+        self.page.emulate_media(media="print")
+        self.page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+        self.assertTrue(self.page.get_attribute(figure, "src").endswith("sweep-light.svg"))
+        self.assertEqual(self.page.evaluate("getComputedStyle(document.querySelector('.page')).color"), "rgb(22, 24, 27)")  # tokens.css light --ink
+        self.page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+        self.page.emulate_media(media="screen")
+        self.assertTrue(self.page.get_attribute(figure, "src").endswith("sweep-dark.svg"))
+
+    @staticmethod
+    def pdf_text_runs_per_page(pdf):
+        """How many text-showing operators (Tj, TJ) each page of Chromium's PDF draws, in page order."""
+        objects = {number: body for number, body in re.findall(rb"(\d+) 0 obj(.*?)endobj", pdf, re.S)}
+        runs = []
+        for body in objects.values():
+            if not re.search(rb"/Type\s*/Page\b", body):
+                continue
+            contents = objects[re.search(rb"/Contents\s+(\d+) 0 R", body).group(1)]
+            stream = re.search(rb"stream\r?\n(.*)endstream", contents, re.S).group(1)
+            operators = zlib.decompress(stream) if b"/FlateDecode" in contents else stream
+            runs.append(len(re.findall(rb"\bT[jJ]\b", operators)))
+        return runs
+
+    def test_printing_ends_with_no_blank_page(self):
+        for page_id in ("p-bit-array", "gibbs-sweep", "first-argument"):
+            self.open("p=" + page_id)
+            self.press("z", "m")
+            runs = self.pdf_text_runs_per_page(self.page.pdf(format="A4"))
+            self.assertGreater(len(runs), 0, page_id)
+            self.assertTrue(all(runs), (page_id, runs))  # every page, the last too, draws text
+        self.assertEqual(self.problems, [])
 
     def test_bundle_opens_alone(self):
         self.open("p=berkeley-ref", base=self.bundle)

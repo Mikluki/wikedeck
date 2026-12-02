@@ -233,6 +233,8 @@ zm  zl      fold all (only the top headings show) / unfold all
 za          fold / unfold the section being read: a folded heading at the top, else the last
             heading above a quarter of the way down (its `#` shows); `za` `za` folds then reopens
 H  L        back / forward: picked jumps and gg G are history entries; stepping is not
+cc          copy the page's file path, data/pages/<kind>/<id>.md (on the index, data/pages):
+            absolute from a build, from the repo root in the bundle
 +  -  0     larger / smaller / normal text (15.75 px at normal, steps of 5 % from 70 to 200 %)
 gm          the mentions pane
 gh          the index
@@ -240,8 +242,8 @@ t           light / dark (follows the system until toggled)
 ?           the keys
 ```
 
-`g`, `f` and `z` alone do nothing: each waits a second for its second key (`g`, `m` or `h`; `f`, `s` or `d`;
-`m`, `l` or `a`);
+`g`, `f`, `z` and `c` alone do nothing: each waits a second for its second key (`g`, `m` or `h`; `f`, `s` or `d`;
+`m`, `l` or `a`; `c`);
 Esc or any other key cancels it.
 
 The mentions pane (closed by default) shows the page and the pages one mention away: the pages
@@ -251,10 +253,14 @@ kind's colour, a click goes there. Drag its left edge (or focus it and use the a
 resize it. Text size, pane open or closed, and pane width are the reader's screen, kept in
 localStorage, not in the link; the theme too.
 
+Printing (Ctrl-P) prints the page alone, light, full width: every fold, note and Mentioned by
+open, the top line, mentions pane and `#` marks left out; the folds close again after.
+
 ## graph.json
 
 ```
-meta            title, built, counts {pages, mentions, refs}, uncited_refs
+meta            title, built, counts {pages, mentions, refs}, uncited_refs, pages_dir ("data/pages"),
+                repo_root (this machine's absolute path; not in the bundle)
 kinds[]         id, label, colour, blurb
 number_sources  label, question, values[] {id, label, blurb}
 pages[]         id, kind, title, tagline, as_of, numbers[], refs[], body (Markdown),
