@@ -1,4 +1,4 @@
-// ABOUTME: Quick-open, one box in two modes: `pages` matches page titles (every word a substring, else the letters in order), `headings` matches headings' own text (every word a substring); arrows or Shift-J Shift-K move, Enter goes, Tab (or Shift-Tab) switches mode keeping the query, Esc closes.
+// ABOUTME: Quick-open, one box in two modes: `pages` matches page titles, ids and kinds (every word a substring, else the letters in order; a title match first), `headings` matches headings' own text (every word a substring); arrows or Shift-J Shift-K move, Enter goes, Tab (or Shift-Tab) switches mode keeping the query, Esc closes.
 // ABOUTME: Entry point: WIKI.quickOpen.mount(dialog) once; .open('pages') (`ff`, `/`, the top line's "Jump to"), .open('headings') (`fs`, Ctrl-K), .isOpen().
 (function () {
   'use strict';
@@ -12,7 +12,7 @@
   // What each mode searches and says. `hereFirst`: this page's entries first among equals (and
   // first in the list when nothing is typed); `fuzzy`: the letters in order when no word matches.
   const MODES = {
-    pages: { placeholder: 'Jump to a page', hint: 'page titles only · Tab: headings', fuzzy: true, hereFirst: false },
+    pages: { placeholder: 'Jump to a page', hint: 'page titles and kinds · Tab: headings', fuzzy: true, hereFirst: false },
     headings: { placeholder: 'Jump to a heading', hint: "headings only, this page's first · Tab: pages", fuzzy: false, hereFirst: true }
   };
   let dialog = null;
@@ -25,7 +25,8 @@
 
   // Lower is better; null is no match. Every word of the query must occur in the entry; a word at
   // the start of a word of the entry beats one inside it, and the label holding the whole query
-  // beats its context holding it.
+  // beats the rest of the entry (a page's id or kind) holding it, so a title match ranks above a
+  // kind-only one.
   function substringScore(entry, query, words) {
     let total = 0;
     for (const word of words) {

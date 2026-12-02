@@ -1,4 +1,4 @@
-# ABOUTME: A small data/ tree in the page format (schema, refs, five pages across the kinds, linking each other, with headings, tables, math, numbers, figures and notes), written to a temp dir for tests.
+# ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers, figures and notes), written to a temp dir for tests.
 # ABOUTME: Entry point: write_data(root, overrides=None) -> the data dir; an override maps a path under data/ to new text (or None to delete it); tests never read the real data/.
 import struct
 import zlib
@@ -171,6 +171,12 @@ as_of = 2026-11-30
 ## Step two
 
 Then [[berkeley-ref]].
+''',
+    "pages/open/clock-tree.md": '''+++
+title = "Clock tree"
+tagline = "How far one clock reaches."
++++
+One clock for the whole array.
 ''',
     "pages/open/open-question.md": '''+++
 title = "Open question"

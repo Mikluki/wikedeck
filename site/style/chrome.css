@@ -1,4 +1,4 @@
-/* ABOUTME: Everything around the page: the window's layout (reader, mentions divider, mentions pane), the top line (its crumb), quick-open, the keys dialog, the toast, the error banner. */
+/* ABOUTME: Everything around the page: the window's layout (reader, mentions divider, mentions pane), the top line (its crumb), quick-open, the keys dialog, the link hints, the toast, the error banner. */
 /* ABOUTME: Entry point: linked by site/index.html after tokens.css; chrome keeps --text-chrome, the page's text size never moves it. */
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -104,6 +104,17 @@ dialog::backdrop { background: var(--scrim); }
 .keys-dialog dt { white-space: nowrap; }
 .keys-dialog dd { margin: 0; color: var(--ink-2); }
 .dialog-note { color: var(--ink-3); font-size: 0.92em; margin: 0; }
+
+/* ==== link hints (fd): a badge at each link's start, the typed part faded ==== */
+
+.hints { position: fixed; inset: 0; pointer-events: none; z-index: 25; }
+.hint {
+  position: absolute; transform: translate(-2px, -45%); padding: 0 4px; border-radius: 3px;
+  font: 700 12px/1.45 var(--mono); text-transform: uppercase; letter-spacing: 0.04em;
+  background: var(--ink); color: var(--bg); box-shadow: var(--shadow);
+}
+.hint[hidden] { display: none; }
+.hint-typed { opacity: 0.45; }
 
 /* ==== messages ==== */
 

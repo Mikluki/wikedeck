@@ -42,15 +42,16 @@
 <dialog id="keys" class="keys-dialog" aria-label="Keys">
   <div class="dialog-head"><h2>Keys</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div>
   <dl>
-    <dt><kbd>ff</kbd> <kbd>/</kbd></dt><dd>jump to a page by its title; arrows (or Shift-J Shift-K) and Enter pick, Tab swaps pages and headings, Esc closes</dd>
+    <dt><kbd>ff</kbd> <kbd>/</kbd></dt><dd>jump to a page by its title or kind; arrows (or Shift-J Shift-K) and Enter pick, Tab swaps pages and headings, Esc closes</dd>
     <dt><kbd>fs</kbd> <kbd>Ctrl-K</kbd></dt><dd>jump to a heading: any page's, this page's first</dd>
+    <dt><kbd>fd</kbd></dt><dd>label the links, citations, notes and Mentioned by in view; type a label to follow it or open or close it, Esc cancels</dd>
     <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>scroll down / up a few lines; hold to keep scrolling</dd>
     <dt><kbd>d</kbd> <kbd>u</kbd></dt><dd>scroll down / up half a page; hold to keep stepping</dd>
     <dt><kbd>gg</kbd> <kbd>G</kbd></dt><dd>start / end of the page</dd>
     <dt><kbd>]</kbd> <kbd>[</kbd></dt><dd>next / previous heading on this page (skipping folded ones)</dd>
     <dt><kbd>zm</kbd> <kbd>zl</kbd></dt><dd>fold all (only the top headings show) / unfold all; a click on a folded heading (▸) opens it</dd>
-    <dt><kbd>za</kbd></dt><dd>fold / unfold the section at the top of the window</dd>
-    <dt><kbd>H</kbd> <kbd>L</kbd></dt><dd>back / forward through pages</dd>
+    <dt><kbd>za</kbd></dt><dd>fold / unfold the section being read: a folded heading at the top, else the last heading above a quarter of the way down (its <strong>#</strong> shows)</dd>
+    <dt><kbd>H</kbd> <kbd>L</kbd></dt><dd>back / forward through jumps (links, citations, quick-open, gg G); not <kbd>[</kbd> <kbd>]</kbd> or scrolling</dd>
     <dt><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></dt><dd>larger / smaller / normal text</dd>
     <dt><kbd>gm</kbd></dt><dd>the mentions pane: what mentions this page and what it mentions; drag its edge to resize</dd>
     <dt><kbd>gh</kbd></dt><dd>the index of every page</dd>
@@ -67,13 +68,14 @@
 <script src="vendor/marked.umd.js"></script>
 <script src="vendor/temml.min.js"></script>
 <script src="data/graph.js"></script>
-<!-- The model knows nothing of the page; the frame holds the route, the preferences and the DOM builder; markdown, page, quick-open, the mentions pane and the keys build on them. -->
+<!-- The model knows nothing of the page; the frame holds the route, the preferences and the DOM builder; markdown, page, quick-open, the mentions pane, the link hints and the keys build on them. -->
 <script src="app/model.js"></script>
 <script src="app/frame.js"></script>
 <script src="app/markdown.js"></script>
 <script src="app/page.js"></script>
 <script src="app/quickopen.js"></script>
 <script src="app/mentions-pane.js"></script>
+<script src="app/hints.js"></script>
 <script src="app/keys.js"></script>
 <script src="app/main.js"></script>
 </body>

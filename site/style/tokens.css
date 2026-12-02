@@ -29,7 +29,7 @@
 
   /* The page's reading size at scale 1; `+` and `-` step the scale (app/frame.js), app/main.js sets --scale, and everything
      on the page is sized in em from it. Chrome (the top line, quick-open, the mentions pane) keeps its own size. */
-  --text-page: 15px;
+  --text-page: 15.75px;
   --scale: 1;
   --text-chrome: 15px;
   /* The top line's height; the error banner sits just under it. */

@@ -42,11 +42,12 @@
     model.mentions = (pageId) => mentionsOf[pageId] || [];
     model.mentionedBy = (pageId) => mentionedByOf[pageId] || [];
 
-    // What quick-open matches, by mode: `pages` (a page's title and id) and `headings` (a heading's own text only).
+    // What quick-open matches, by mode: `pages` (a page's title, id and its kind's label, so
+    // "schem" lists every schematic) and `headings` (a heading's own text only).
     model.entries = { pages: [], headings: [] };
     for (const page of model.pages) {
       model.entries.pages.push({ pageId: page.id, heading: null, label: page.title, context: page.tagline,
-        haystack: (model.plainText(page.title) + ' ' + page.id).toLowerCase() });
+        haystack: (model.plainText(page.title) + ' ' + page.id + ' ' + model.kindLabel(page.kind)).toLowerCase() });
       for (const heading of page.headings) {
         model.entries.headings.push({ pageId: page.id, heading: heading.slug, level: heading.level, label: heading.text, context: page.title,
           haystack: model.plainText(heading.text).toLowerCase() });

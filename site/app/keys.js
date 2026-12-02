@@ -1,4 +1,4 @@
-// ABOUTME: The keyboard: `ff` and `/` quick-open's pages, `fs` and Ctrl-K its headings, `j` `k` scroll a few lines (held: smoothly on), `u` `d` half a page, `gg` `G` start and end, `gm` the mentions pane, `gh` the index, `[` `]` previous and next heading (the ones not folded away), `zm` `zl` fold and unfold all, `za` the fold at the reader's top, `H` `L` back and forward, `+` `-` `0` text size, `t` light or dark, `?` the list of keys.
+// ABOUTME: The keyboard: `ff` and `/` quick-open's pages, `fs` and Ctrl-K its headings, `fd` link hints (hints.js), `j` `k` scroll a few lines (held: smoothly on), `u` `d` half a page, `gg` `G` start and end, `gm` the mentions pane, `gh` the index, `[` `]` previous and next heading (the ones not folded away), `zm` `zl` fold and unfold all, `za` the fold being read (a folded heading at the top, else the last heading above a quarter of the way down; that heading shows its `#`), `H` `L` back and forward, `+` `-` `0` text size, `t` light or dark, `?` the list of keys.
 // ABOUTME: Entry point: WIKI.keys.mount(keysDialog) once; the top line's buttons call the same actions.
 (function () {
   'use strict';
@@ -42,6 +42,51 @@
     return where.at >= 0 ? headings[where.at] : null;
   }
 
+  // Where `za` reads from: this fraction of the reader's height below its top. A heading just
+  // below the top is the one being read; a section's text at the top with its heading above it
+  // is still that section's.
+  const READING_LINE_FRACTION = 0.25;
+
+  // The heading `za` toggles, or null (above the first, or not on a page): a folded heading at
+  // the reader's top (the slack readerPlace allows), so `za` `za` folds then reopens; else the
+  // section being read, the last shown heading whose top is at or above the reading line (the
+  // innermost, so an h3 under an h2 is the h3). The route's heading counts no more than any other.
+  // The page marks it (markZaTarget below).
+  function zaTarget() {
+    const headings = shownHeadings();
+    if (!headings.length || !frame.route.page) return null;
+    const reader = document.getElementById('reader');
+    const readerTop = reader.getBoundingClientRect().top;
+    const foldedAtTop = headings.find((heading) => {
+      const offset = heading.getBoundingClientRect().top - readerTop;
+      const slack = (parseFloat(getComputedStyle(heading).scrollMarginTop) || 0) + 8;
+      return Math.abs(offset) <= slack && WIKI.page.isFolded(heading);
+    });
+    if (foldedAtTop) return foldedAtTop;
+    const readingLine = readerTop + reader.clientHeight * READING_LINE_FRACTION;
+    let readHeading = null;
+    for (const heading of headings) if (heading.getBoundingClientRect().top <= readingLine) readHeading = heading;
+    return readHeading;
+  }
+
+  // The za-target mark: the heading zaTarget() picks shows its `#` (page.css .za-target), kept up
+  // to date at most once a frame after a scroll, a render, or a fold changing (any `hidden` in the
+  // page: the keys, a click, find-in-page).
+  let zaTargetFramePending = false;
+
+  function markZaTarget() {
+    zaTargetFramePending = false;
+    const target = zaTarget();
+    document.querySelectorAll('.za-target').forEach((heading) => heading !== target && heading.classList.remove('za-target'));
+    if (target) target.classList.add('za-target');
+  }
+
+  function requestZaTargetMark() {
+    if (zaTargetFramePending) return;
+    zaTargetFramePending = true;
+    requestAnimationFrame(markZaTarget);
+  }
+
   // The heading after (+1) or before (-1) the one at the top of the reader; the first or none at the ends.
   function stepHeading(direction) {
     const headings = shownHeadings();
@@ -50,7 +95,7 @@
     // `[` from partway under a heading goes back to that heading first.
     const next = direction > 0 ? at + 1 : exact || at < 0 || offsets[at] > -10 ? at - 1 : at;
     if (next < 0 || next >= headings.length) return;
-    frame.go({ page: frame.route.page, heading: headings[next].dataset.slug });
+    frame.go({ page: frame.route.page, heading: headings[next].dataset.slug }, { step: true });
   }
 
   // ==== scrolling: j and k, u and d, gg and G ====
@@ -137,11 +182,15 @@
     if (!last) return;
     scrollRun = null;
     const contentBottom = last.getBoundingClientRect().bottom - reader.getBoundingClientRect().top + reader.scrollTop;
-    reader.scrollTop = Math.max(0, contentBottom + pageLineHeight() - reader.clientHeight);
+    const scroll = Math.round(Math.max(0, Math.min(reader.scrollHeight - reader.clientHeight, contentBottom + pageLineHeight() - reader.clientHeight)));
+    frame.go(frame.route, { scroll: scroll }); // a history entry of its own, as gg's
+    reader.scrollTop = scroll;
   }
 
+  // A history entry of its own (same URL), so Back returns to where the reader was.
   function scrollToStart() {
     scrollRun = null;
+    frame.go(frame.route, { scroll: 0 });
     document.getElementById('reader').scrollTop = 0;
   }
 
@@ -152,12 +201,12 @@
   const PREFIX_WAIT_MS = 1000;
   const PREFIX_ACTIONS = {
     g: { g: () => scrollToStart(), m: () => WIKI.mentionsPane.toggle(), h: () => frame.go({ page: null }) },
-    f: { f: () => WIKI.quickOpen.open('pages'), s: () => WIKI.quickOpen.open('headings') },
+    f: { f: () => WIKI.quickOpen.open('pages'), s: () => WIKI.quickOpen.open('headings'), d: () => WIKI.hints.show() },
     z: {
       m: () => WIKI.page.foldAll(headingAtTop()),
       l: () => WIKI.page.unfoldAll(headingAtTop()),
       a: () => {
-        const heading = headingAtTop();
+        const heading = zaTarget();
         if (heading) WIKI.page.toggleFold(heading);
       }
     }
@@ -238,5 +287,8 @@
     document.addEventListener('keydown', onKey);
     document.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', stopScroll);
+    document.getElementById('reader').addEventListener('scroll', requestZaTargetMark, { passive: true });
+    frame.on('shown', requestZaTargetMark);
+    new MutationObserver(requestZaTargetMark).observe(document.getElementById('page'), { attributeFilter: ['hidden'], subtree: true });
   };
 })();

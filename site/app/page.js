@@ -1,6 +1,6 @@
 // ABOUTME: The reading view: renders the route's page (title, tagline, as of, numbers, body, references, mentioned by) or the derived index (title, tagline, as of), and the top line's crumb (kind :: title), then scrolls to the route's heading (opening the folds around it) or back to where the reader was.
 // ABOUTME: Its body's headings fold: each heading and what lies under it is a section.fold whose .fold-body hides (hidden="until-found", so find-in-page still reveals it); every render starts unfolded.
-// ABOUTME: Entry point: WIKI.page.mount(reader, article, crumb) once; it follows the frame's 'route' event; WIKI.page.landing (the heading a jump is still on its way to), .toggleFold(heading), .foldAll(heading), .unfoldAll(heading) for the keys.
+// ABOUTME: Entry point: WIKI.page.mount(reader, article, crumb) once; it follows the frame's 'route' event; WIKI.page.landing (the heading a jump is still on its way to), .isFolded(heading), .toggleFold(heading), .foldAll(heading), .unfoldAll(heading) for the keys.
 (function () {
   'use strict';
   const WIKI = window.WIKI;
@@ -187,6 +187,7 @@
 
   const bodyHeadings = () => Array.from(article.querySelectorAll('.page-body .fold > [data-slug]'));
 
+  page.isFolded = isFolded;
   page.toggleFold = (heading) => keepingPlace(heading, () => setFolded(heading, !isFolded(heading)));
   page.foldAll = (heading) => keepingPlace(heading, () => bodyHeadings().forEach((bodyHeading) => setFolded(bodyHeading, true)));
   page.unfoldAll = (heading) => keepingPlace(heading, () => bodyHeadings().forEach((bodyHeading) => setFolded(bodyHeading, false)));
@@ -227,10 +228,11 @@
     return Promise.all(images.map((image) => (image.decode ? image.decode().catch(() => null) : null)));
   }
 
-  function position(route, pageChanged, again) {
+  // The entry's saved place first (Back and Forward return there), else its heading.
+  function position(route, pageChanged) {
     const saved = history.state && typeof history.state.scroll === 'number' ? history.state.scroll : null;
     const heading = headingElement(route.heading);
-    if (saved !== null && !again) reader.scrollTop = saved;
+    if (saved !== null) reader.scrollTop = saved;
     else if (heading) {
       reveal(heading);
       heading.scrollIntoView({ block: 'start' });
@@ -257,7 +259,7 @@
     }
     settled().then(() => {
       if (renderId !== renderCount) return;
-      position(route, pageChanged, detail.again);
+      position(route, pageChanged);
       page.landing = null;
       frame.emit('shown', { route: route });
     });
@@ -287,7 +289,11 @@
     if (cite) {
       const entry = article.querySelector('.references li[data-ref="' + CSS.escape(cite.dataset.ref) + '"]');
       if (entry) {
-        entry.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        // A history entry of its own (same URL), so Back returns from References to the text.
+        const centred = reader.scrollTop + offsetInReader(entry) - (reader.clientHeight - entry.offsetHeight) / 2;
+        const scroll = Math.round(Math.max(0, Math.min(reader.scrollHeight - reader.clientHeight, centred)));
+        frame.go(frame.route, { scroll: scroll });
+        reader.scrollTo({ top: scroll, behavior: 'smooth' });
         flash(entry);
       }
     }

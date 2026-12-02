@@ -45,11 +45,11 @@ class Derives(_Fixture):
 
     def test_fixture_builds_clean(self):
         self.assertEqual(list(self.errors), [])
-        self.assertEqual(self.graph["meta"]["counts"], {"pages": 5, "mentions": 8, "refs": 2})
+        self.assertEqual(self.graph["meta"]["counts"], {"pages": 6, "mentions": 8, "refs": 2})
 
     def test_kind_is_the_directory_and_pages_sort_by_kind_then_title(self):
         self.assertEqual([page["id"] for page in self.graph["pages"]],
-                         ["p-bit-array", "gibbs-sweep", "berkeley-ref", "first-argument", "open-question"])
+                         ["p-bit-array", "gibbs-sweep", "berkeley-ref", "first-argument", "clock-tree", "open-question"])
         self.assertEqual(self.pages["berkeley-ref"]["kind"], "reference")
         self.assertEqual(self.graph["kinds"][0], {"id": "hardware", "label": "Hardware", "colour": "cat-1", "blurb": ""})
 
@@ -250,7 +250,7 @@ class Writes(unittest.TestCase):
                     (site / relative).write_bytes(source.read_bytes())
             build.Write.site(graph, site)
             written = json.loads((site / "data" / "graph.json").read_text(encoding="utf-8"))
-            self.assertEqual(written["meta"]["counts"]["pages"], 5)
+            self.assertEqual(written["meta"]["counts"]["pages"], 6)
             self.assertTrue((site / "data" / "graph.js").read_text(encoding="utf-8").startswith("window.GRAPH = {"))
             self.assertEqual(sorted(path.name for path in (site / "data" / "figures").iterdir()),
                              ["chip.png", "sweep-dark.svg", "sweep-light.svg"])

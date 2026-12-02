@@ -1,4 +1,4 @@
-# ABOUTME: Browser tests of the viewer on the fixture wiki, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages and headings, Tab between them, Shift-J Shift-K move), links and Back (a jump within the page adds no history entry), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl za, a click, jumps opening them, `[` `]` past them, unfolded on return), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index.
+# ABOUTME: Browser tests of the viewer on the fixture wiki, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages by title or kind, a title first, and headings, Tab between them, Shift-J Shift-K move), links and Back (picked jumps, a citation and gg G are history entries, `[` `]` and picking the shown heading again are not; Back returns to the place, Forward redoes the jump), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl, za on the section being read and again on a folded heading at the top, its target's `#` shown as the reader moves, a click, jumps opening them, `[` `]` past them, unfolded on return), link hints (fd: only links, citations and details folds in view, one label per destination across page and pane, a label follows its link or citation, a note's or Mentioned by's label toggles its fold with no route, two-letter labels, Esc, a letter matching none, a scroll, the mentions pane), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index.
 # ABOUTME: Entry point: `PYTHONPATH=tools uv run --with playwright python -m unittest discover -s tests`; skipped when Playwright or its browser is missing.
 import shutil
 import tempfile
@@ -79,7 +79,7 @@ class Viewer(unittest.TestCase):
         self.open()
         kinds = self.page.locator(".index-kind h2").all_inner_texts()
         self.assertEqual([kind.split("\n")[0].strip() for kind in kinds], ["Hardware", "Algorithms", "References", "Stories", "Open"])
-        self.assertEqual(self.page.locator(".index-list a").count(), 5)
+        self.assertEqual(self.page.locator(".index-list a").count(), 6)
         self.assertIn("Does the sweep need a clock?", self.page.inner_text(".index"))
 
     def test_index_shows_as_of_at_the_end_of_its_row_and_taglines_still_truncate(self):
@@ -237,26 +237,146 @@ class Viewer(unittest.TestCase):
 
     def test_url_with_a_heading_scrolls_to_it(self):
         self.open("p=p-bit-array&h=power-budget")
-        self.assertTrue(0 <= self.heading_offset("power-budget") <= 40)
+        self.assertTrue(-1 <= self.heading_offset("power-budget") <= 40)  # -1: the scroll is whole px, the heading need not be
 
     def history_length(self):
         return self.page.evaluate("history.length")
 
-    def test_jumps_within_the_page_add_no_history_entry(self):
+    def test_steps_add_no_history_entry_and_picked_jumps_within_the_page_do(self):
         self.open("p=gibbs-sweep")
         start = self.history_length()
-        self.page.click('.page-body a.page-link:has-text("the open points")')  # [[#open-points]]
+        self.page.keyboard.press("]")
+        self.page.wait_for_function("location.hash === '#p=gibbs-sweep&h=cost'")
+        self.page.keyboard.press("]")
         self.page.wait_for_function("location.hash === '#p=gibbs-sweep&h=open-points'")
         self.page.keyboard.press("[")
         self.page.wait_for_function("location.hash === '#p=gibbs-sweep&h=cost'")
-        self.page.hover('[data-slug="open-points"]')
-        self.page.click('[data-slug="open-points"] .anchor')
+        self.assertEqual(self.history_length(), start)
+        self.page.click('.page-body a.page-link:has-text("the open points")')  # [[#open-points]]
         self.page.wait_for_function("location.hash === '#p=gibbs-sweep&h=open-points'")
+        self.assertEqual(self.history_length(), start + 1)
         self.page.keyboard.press("Control+k")
         self.page.keyboard.type("cost")
         self.page.keyboard.press("Enter")
         self.page.wait_for_function("location.hash === '#p=gibbs-sweep&h=cost'")
+        self.assertEqual(self.history_length(), start + 2)
+        self.page.hover('[data-slug="open-points"]')
+        self.page.click('[data-slug="open-points"] .anchor')
+        self.page.wait_for_function("location.hash === '#p=gibbs-sweep&h=open-points'")
+        self.assertEqual(self.history_length(), start + 3)
+
+    def test_picking_the_shown_heading_again_adds_no_history_entry(self):
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.open("p=gibbs-sweep&h=cost")
+        start = self.history_length()
+        self.page.evaluate("document.getElementById('reader').scrollTop += 150")
+        self.page.wait_for_timeout(300)
+        self.page.keyboard.press("Control+k")
+        self.page.keyboard.type("cost")
+        self.page.keyboard.press("Enter")
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.hash(), "#p=gibbs-sweep&h=cost")
         self.assertEqual(self.history_length(), start)
+        self.assertLessEqual(abs(self.heading_offset("cost")), 2)  # it still lands on the heading
+
+    def wait_scroll(self, scroll):
+        """Waits until the reader's scrollTop is `scroll`, give or take 2 px."""
+        self.page.wait_for_function("(scroll) => Math.abs(document.getElementById('reader').scrollTop - scroll) <= 2", arg=scroll)
+
+    def scrolled_to(self, selector):
+        """Centres `selector` in the reader (a short window, so the jump moves it) and returns the place once saved."""
+        self.page.evaluate("(selector) => document.querySelector(selector).scrollIntoView({ block: 'center' })", selector)
+        self.page.wait_for_timeout(300)
+        return self.scroll_top()
+
+    def test_a_heading_link_on_the_page_then_back_returns_to_the_place_and_forward_redoes_it(self):
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.open("p=gibbs-sweep")
+        before = self.scrolled_to('.page-body a.page-link[href$="h=open-points"]')
+        self.page.click('.page-body a.page-link:has-text("the open points")')
+        self.page.wait_for_function("location.hash === '#p=gibbs-sweep&h=open-points'")
+        self.page.wait_for_timeout(300)
+        landed = self.scroll_top()
+        self.assertNotAlmostEqual(landed, before, delta=20)
+        self.page.keyboard.press("Shift+H")
+        self.page.wait_for_function("location.hash === '#p=gibbs-sweep'")
+        self.wait_scroll(before)
+        self.page.keyboard.press("Shift+L")
+        self.page.wait_for_function("location.hash === '#p=gibbs-sweep&h=open-points'")
+        self.wait_scroll(landed)
+        self.assertLessEqual(abs(self.heading_offset("open-points")), 2)
+
+    def test_fd_to_a_heading_on_the_page_then_back_returns_to_the_place(self):
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.open("p=gibbs-sweep")
+        before = self.scrolled_to('.page-body a.page-link[href$="h=open-points"]')
+        self.press("f", "d")
+        badge = next(badge for badge in self.hint_badges() if badge["href"] == "#p=gibbs-sweep&h=open-points")
+        self.press(*badge["label"])
+        self.page.wait_for_function("location.hash === '#p=gibbs-sweep&h=open-points'")
+        self.page.wait_for_timeout(300)
+        self.assertNotAlmostEqual(self.scroll_top(), before, delta=20)
+        self.page.keyboard.press("Shift+H")
+        self.page.wait_for_function("location.hash === '#p=gibbs-sweep'")
+        self.wait_scroll(before)
+
+    def test_a_citation_then_back_returns_from_references_to_the_text(self):
+        self.open_tall()
+        before = self.scrolled_to('.page-body button.cite')
+        start = self.history_length()
+        self.page.click('.page-body button.cite')
+        self.page.wait_for_selector('.references li[data-ref="2024patel_pass"].flash')
+        self.page.wait_for_timeout(800)  # the smooth scroll ends
+        at_reference = self.scroll_top()
+        self.assertGreater(at_reference, before + 20)
+        self.assertEqual(self.history_length(), start + 1)
+        self.assertEqual(self.hash(), "#p=p-bit-array")  # the route stays
+        self.page.keyboard.press("Shift+H")
+        self.wait_scroll(before)
+        self.assertEqual(self.hash(), "#p=p-bit-array")
+        self.page.keyboard.press("Shift+L")
+        self.wait_scroll(at_reference)
+
+    def test_gg_and_G_then_back_return_to_the_place(self):
+        self.open_tall()
+        self.page.evaluate("document.getElementById('reader').scrollTop = 100")
+        self.page.wait_for_timeout(300)
+        self.press("Shift+G")
+        self.page.wait_for_timeout(100)
+        bottom = self.scroll_top()
+        self.assertGreater(bottom, 100)
+        self.press("g", "g")
+        self.wait_scroll(0)
+        self.press("Shift+H")
+        self.wait_scroll(bottom)
+        self.press("Shift+H")
+        self.wait_scroll(100)
+        self.assertEqual(self.hash(), "#p=p-bit-array")
+
+    def test_brackets_then_back_leaves_the_page(self):
+        self.open()
+        self.page.click('.index a:has-text("Gibbs sweep")')
+        self.page.wait_for_selector('h1:has-text("Gibbs sweep")')
+        start = self.history_length()
+        self.press("]", "]", "]")
+        self.page.wait_for_function("(slug) => location.hash.endsWith('h=' + slug)", arg=self.deeper_slug())
+        self.assertEqual(self.history_length(), start)
+        self.press("Shift+H")
+        self.page.wait_for_selector(".index")
+
+    def test_quick_open_to_a_heading_on_the_page_then_back_returns_to_the_place(self):
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.open("p=gibbs-sweep")
+        before = self.scrolled_to('[data-slug="cost"]')
+        self.page.keyboard.press("Control+k")
+        self.page.keyboard.type("deeper")
+        self.page.keyboard.press("Enter")
+        self.page.wait_for_function("(slug) => location.hash.endsWith('h=' + slug)", arg=self.deeper_slug())
+        self.page.wait_for_timeout(300)
+        self.assertNotAlmostEqual(self.scroll_top(), before, delta=20)
+        self.page.keyboard.press("Shift+H")
+        self.page.wait_for_function("location.hash === '#p=gibbs-sweep'")
+        self.wait_scroll(before)
 
     def test_jump_to_another_page_adds_a_history_entry_and_back_returns_to_the_latest_heading(self):
         self.open("p=gibbs-sweep")
@@ -265,9 +385,11 @@ class Viewer(unittest.TestCase):
         self.page.wait_for_function("location.hash.endsWith('h=cost')")
         self.page.keyboard.press("]")
         self.page.wait_for_function("location.hash.endsWith('h=open-points')")
+        link = self.page.locator('.page-body a.page-link:has-text("Open question")')
+        link.scroll_into_view_if_needed()  # where the click leaves from: Back returns there
         self.page.wait_for_timeout(300)
         landed = self.scroll_top()
-        self.page.click('.page-body a.page-link:has-text("Open question")')
+        link.click()
         self.page.wait_for_function("location.hash === '#p=open-question'")
         self.assertEqual(self.history_length(), start + 1)
         self.page.go_back()
@@ -409,6 +531,25 @@ class Viewer(unittest.TestCase):
         self.page.fill("#quick-open input", "power bud")
         self.assertEqual([item["label"] for item in self.quick_items()], ["Power budget"])
 
+    def kind_titles(self, kind_id):
+        return [page["title"] for page in self.graph["pages"] if page["kind"] == kind_id]
+
+    def test_ff_matches_a_pages_kind(self):
+        self.open()
+        self.press("f", "f")
+        self.page.keyboard.type("ope")  # a prefix of the kind label "Open"
+        self.assertEqual(sorted(item["label"] for item in self.quick_items()), sorted(self.kind_titles("open")))
+        self.assertGreaterEqual(len(self.kind_titles("open")), 2)
+        self.page.fill("#quick-open input", "open clock")  # a kind word and a title word: that kind's page with that title
+        self.assertEqual([item["label"] for item in self.quick_items()], ["Clock tree"])
+
+    def test_ff_ranks_a_title_match_above_a_kind_only_match(self):
+        self.open()
+        self.press("f", "f")
+        self.page.keyboard.type("open")  # "Open question" by its title, "Clock tree" by its kind only
+        self.assertEqual([item["label"] for item in self.quick_items()], ["Open question", "Clock tree"])
+        self.assertEqual(self.kind_titles("open"), ["Clock tree", "Open question"])  # index order alone would put it second
+
     def test_tab_swaps_pages_and_headings_keeping_the_query(self):
         self.open()
         self.page.keyboard.press("/")
@@ -546,18 +687,18 @@ class Viewer(unittest.TestCase):
     def test_text_size_keys_and_persistence(self):
         self.open("p=gibbs-sweep")
         size = lambda: self.page.evaluate("parseFloat(getComputedStyle(document.querySelector('.page')).fontSize)")
-        self.assertEqual(size(), 15)
-        self.page.keyboard.press("+")
         self.assertAlmostEqual(size(), 15.75, delta=0.01)
         self.page.keyboard.press("+")
-        self.assertAlmostEqual(size(), 16.5, delta=0.01)
+        self.assertAlmostEqual(size(), 15.75 * 1.05, delta=0.01)
+        self.page.keyboard.press("+")
+        self.assertAlmostEqual(size(), 15.75 * 1.1, delta=0.01)
         self.page.reload()
         self.page.wait_for_selector("#page > *")
-        self.assertAlmostEqual(size(), 16.5, delta=0.01)
+        self.assertAlmostEqual(size(), 15.75 * 1.1, delta=0.01)
         self.page.keyboard.press("-")
-        self.assertAlmostEqual(size(), 15.75, delta=0.01)
+        self.assertAlmostEqual(size(), 15.75 * 1.05, delta=0.01)
         self.page.keyboard.press("0")
-        self.assertEqual(size(), 15)
+        self.assertAlmostEqual(size(), 15.75, delta=0.01)
 
     def column_edges(self):
         """The prose's left and right gaps to the reader's content edges, its width and its text size, in px; and the tables' and their boxes' left and right."""
@@ -619,7 +760,7 @@ class Viewer(unittest.TestCase):
         self.page.keyboard.press("?")
         self.assertTrue(self.page.is_visible("#keys"))
         listed = self.page.locator("#keys dt").all_inner_texts()
-        for key in ("ff", "/", "fs", "Ctrl-K", "j", "k", "u", "d", "gg", "G", "H", "L", "gm", "gh", "]", "[", "zm", "zl", "za", "+", "-", "0", "t", "?"):
+        for key in ("ff", "/", "fs", "fd", "Ctrl-K", "j", "k", "u", "d", "gg", "G", "H", "L", "gm", "gh", "]", "[", "zm", "zl", "za", "+", "-", "0", "t", "?"):
             self.assertTrue(any(key in row.split() for row in listed), key)
         self.assertNotIn("Alt", self.page.inner_text("#keys"))
         self.assertIn("the mentions pane", self.page.inner_text("#keys"))
@@ -799,16 +940,75 @@ class Viewer(unittest.TestCase):
         self.assertEqual(self.fold_marker("cost"), "none")
         self.assertNotIn("fold", self.hash())  # not in the URL
 
-    def test_za_toggles_the_section_at_the_top(self):
+    def test_za_twice_folds_the_section_being_read_and_reopens_it(self):
         self.open("p=gibbs-sweep&h=cost")
         self.press("z", "a")
         self.assertTrue(self.is_folded("cost"))
         self.assertFalse(self.is_folded("open-points"))
         self.assertFalse(self.page.is_visible('.page-body p:has-text("Each update reads")'))
         self.assertLessEqual(abs(self.heading_offset("cost")), 2)  # it stays at the top
-        self.press("z", "a")
+        self.press("z", "a")  # Open points has come up into the part being read; the folded heading at the top wins
         self.assertFalse(self.is_folded("cost"))
+        self.assertFalse(self.is_folded("open-points"))
         self.assertTrue(self.page.is_visible('.page-body p:has-text("Each update reads")'))
+        self.assertLessEqual(abs(self.heading_offset("cost")), 2)
+
+    def za_targets(self):
+        """The slugs of the headings carrying the za-target mark, after the next frame's update."""
+        self.page.evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        return self.page.evaluate("[...document.querySelectorAll('.za-target')].map((heading) => heading.dataset.slug)")
+
+    def anchor_opacity(self, slug):
+        return self.page.evaluate("(slug) => getComputedStyle(document.querySelector('[data-slug=\"' + slug + '\"] .anchor')).opacity", slug)
+
+    def test_the_heading_za_would_toggle_shows_its_mark_and_it_follows_the_reader(self):
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.open("p=gibbs-sweep")
+        self.assertEqual(self.za_targets(), [])  # above the first heading
+        self.put_heading_at("cost", 20)
+        self.assertEqual(self.za_targets(), ["cost"])
+        self.assertEqual(self.anchor_opacity("cost"), "1")
+        self.assertEqual(self.anchor_opacity("open-points"), "0")
+        self.put_heading_at("open-points", 20)  # a scroll moves it
+        self.assertEqual(self.za_targets(), ["open-points"])
+        self.assertEqual(self.anchor_opacity("cost"), "0")
+        self.press("z", "a")  # folded at the top: it keeps the mark, and za opens it again
+        self.assertTrue(self.is_folded("open-points"))
+        self.assertEqual(self.za_targets(), ["open-points"])
+        self.press("z", "a")
+        self.assertFalse(self.is_folded("open-points"))
+        self.assertEqual(self.za_targets(), ["open-points"])
+        self.press("g", "h")  # the index: none
+        self.page.wait_for_selector(".index-list")
+        self.assertEqual(self.za_targets(), [])
+
+    def put_heading_at(self, slug, offset):
+        """Scrolls the reader so the heading's top is `offset` px below the reader's top."""
+        self.page.evaluate("([slug, offset]) => { const reader = document.getElementById('reader');"
+                           " const heading = document.querySelector('[data-slug=\"' + slug + '\"]');"
+                           " reader.scrollTop += heading.getBoundingClientRect().top - reader.getBoundingClientRect().top - offset; }",
+                           [slug, offset])
+        self.page.wait_for_timeout(100)
+        self.assertAlmostEqual(self.heading_offset(slug), offset, delta=2)
+
+    def test_za_folds_the_section_being_read_not_the_routes_heading_below_it(self):
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.open("p=gibbs-sweep&h=open-points")
+        height = self.page.evaluate("document.getElementById('reader').clientHeight")
+        self.put_heading_at("open-points", round(height * 0.4))  # the route's heading in the upper half, below the reading line
+        self.assertLess(self.heading_offset("cost"), 0)  # Cost's text at the top
+        self.press("z", "a")
+        self.assertTrue(self.is_folded("cost"))
+        self.assertFalse(self.is_folded("open-points"))
+
+    def test_za_folds_a_heading_just_below_the_top(self):
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.open("p=gibbs-sweep")
+        self.put_heading_at("open-points", 20)  # Cost's last lines above it
+        self.press("z", "a")
+        self.assertTrue(self.is_folded("open-points"))
+        self.assertFalse(self.is_folded("cost"))
+        self.assertAlmostEqual(self.heading_offset("open-points"), 20, delta=2)  # it stays where it was
 
     def test_a_click_on_a_folded_heading_opens_it(self):
         self.open("p=gibbs-sweep")
@@ -888,6 +1088,236 @@ class Viewer(unittest.TestCase):
         self.page.wait_for_selector("#toast:not([hidden])")
         self.assertIn("Link", self.page.inner_text("#toast"))
         self.assertTrue(self.is_folded("open-points"))  # the anchor goes; it does not open the fold
+
+    # ==== link hints (fd) ====
+
+    def hint_badges(self):
+        """The shown badges: their labels, and the href (a link), data-ref (a citation) or text (a fold's summary) of what each sits on (starting at its left, top)."""
+        return self.page.evaluate("""() => {
+            const followables = Array.from(document.querySelectorAll('a[href], button.cite, details > summary'));
+            return Array.from(document.querySelectorAll('.hints .hint:not([hidden])')).map((badge) => {
+                const style = badge.style;
+                const left = parseFloat(style.left), top = parseFloat(style.top);
+                const followable = followables.find((candidate) => { const box = candidate.getClientRects()[0];
+                    return box && Math.abs(box.left - left) < 0.5 && Math.abs(box.top - top) < 0.5; });
+                return { label: badge.textContent, left: left, top: top,
+                         href: followable ? followable.getAttribute('href') : null,
+                         ref: followable ? followable.dataset.ref || null : null,
+                         summary: followable && followable.matches('summary') ? followable.textContent : null };
+            });
+        }""")
+
+    def visible_links(self, scope):
+        """The links in `scope` a reader can see in the window, the heading marks left out."""
+        return self.page.evaluate("""(scope) => Array.from(document.querySelectorAll(scope + ' a[href]:not(.anchor)')).filter((link) => {
+            const box = link.getClientRects()[0];
+            const layout = document.getElementById('layout').getBoundingClientRect();
+            return box && link.checkVisibility() && !link.closest('[hidden]') && box.top >= layout.top && box.bottom <= layout.bottom;
+        }).map((link) => link.getAttribute('href'))""", scope)
+
+    def test_fd_labels_only_the_links_in_view(self):
+        self.open("p=gibbs-sweep")
+        self.press("z", "m")
+        self.press("f", "d")
+        badges = self.hint_badges()
+        hrefs = [badge["href"] for badge in badges if not badge["ref"] and not badge["summary"]]
+        self.assertTrue(any(badge["summary"] and badge["summary"].startswith("Mentioned by") for badge in badges))  # the fold's summary, not its links
+        self.assertEqual(len(hrefs), len(set(hrefs)))  # one label per destination
+        self.assertNotIn(None, hrefs)
+        self.assertEqual(sorted(hrefs), sorted(set(self.visible_links("#reader"))))
+        self.assertIn("#p=p-bit-array", hrefs)  # the tagline's link
+        self.assertNotIn("#p=open-question", hrefs)  # folded away under Cost
+        self.assertNotIn("#p=gibbs-sweep&h=open-points", hrefs)  # neither the folded link nor the heading's # mark
+        self.assertNotIn("#", hrefs)  # not the top line's kind link
+        self.assertGreater(self.page.locator(".mentioned-by a").count(), 0)  # in the closed fold, so none of the labelled
+        self.assertEqual(self.visible_links(".mentioned-by"), [])
+        labels = [badge["label"] for badge in badges]
+        self.assertTrue(all(len(label) == 1 and label in "sadfjklewcmpgh" for label in labels))
+        self.assertEqual(len(set(labels)), len(labels))
+        self.assertEqual(labels[0], "s")  # top to bottom: the first is the tagline's
+        # Scrolled past the tagline in a short window: its link is out of view, so unlabelled.
+        self.page.keyboard.press("Escape")
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.press("z", "l")
+        self.page.evaluate("document.querySelector('[data-slug=\"cost\"]').scrollIntoView()")
+        self.page.wait_for_timeout(100)
+        self.press("f", "d")
+        hrefs = [badge["href"] for badge in self.hint_badges() if not badge["ref"] and not badge["summary"]]
+        self.assertNotIn("#p=p-bit-array", hrefs)
+        self.assertIn("#p=open-question", hrefs)
+        self.assertEqual(sorted(hrefs), sorted(set(self.visible_links("#reader"))))
+
+    def test_typing_a_label_follows_its_link(self):
+        self.open("p=gibbs-sweep")
+        self.press("f", "d")
+        badge = next(badge for badge in self.hint_badges() if badge["href"] == "#p=p-bit-array")
+        self.page.keyboard.press(badge["label"])
+        self.page.wait_for_function("location.hash === '#p=p-bit-array'")
+        self.page.wait_for_selector('h1:has-text("p-bit array")')
+        self.assertEqual(self.page.locator(".hints").count(), 0)
+        self.page.go_back()  # a page link is a history entry, as a click
+        self.page.wait_for_selector('h1:has-text("Gibbs sweep")')
+
+    def test_more_links_than_letters_get_two_letter_labels(self):
+        self.open("p=gibbs-sweep")
+        self.page.evaluate("""() => { const holder = document.querySelector('.page-body p');
+            for (let index = 0; index < 20; index += 1) holder.prepend(Object.assign(document.createElement('a'), { href: '#p=open-question&h=heading-' + index, textContent: 'x' + index + ' ' })); }""")  # a heading each: each its own destination
+        self.press("f", "d")
+        labels = [badge["label"] for badge in self.hint_badges()]
+        self.assertGreater(len(labels), 14)
+        self.assertTrue(all(len(label) == 2 for label in labels))
+        self.assertEqual(len(set(labels)), len(labels))
+        injected = next(badge["label"] for badge in self.hint_badges() if badge["href"] == "#p=open-question&h=heading-0")
+        first, second = injected[0], injected[1]
+        self.page.keyboard.press(first)  # narrows: only the labels starting with it stay
+        shown = [badge["label"] for badge in self.hint_badges()]
+        self.assertTrue(shown and all(label.startswith(first) for label in shown))
+        self.assertLess(len(shown), len(labels))
+        self.assertEqual(self.page.locator(".hints .hint-typed").first.text_content(), first)
+        self.page.keyboard.press(second)
+        self.page.wait_for_function("location.hash.startsWith('#p=open-question')")
+        self.assertEqual(self.page.locator(".hints").count(), 0)
+
+    def test_escape_cancels_the_hints_and_its_key_goes_nowhere(self):
+        self.open("p=gibbs-sweep")
+        self.press("f", "d")
+        self.assertGreater(self.page.locator(".hints .hint").count(), 0)
+        self.page.keyboard.press("Escape")
+        self.assertEqual(self.page.locator(".hints").count(), 0)
+        self.assertEqual(self.hash(), "#p=gibbs-sweep")
+
+    def test_a_letter_matching_no_label_cancels_and_does_nothing_else(self):
+        self.open("p=gibbs-sweep")
+        theme = self.page.evaluate("document.documentElement.dataset.theme")
+        self.press("f", "d")
+        self.assertLess(len(self.hint_badges()), 14)  # so the last letters of the alphabet match none
+        self.page.keyboard.press("t")  # no label; not the theme key either
+        self.assertEqual(self.page.locator(".hints").count(), 0)
+        self.assertEqual(self.page.evaluate("document.documentElement.dataset.theme"), theme)
+        self.press("f", "d")
+        self.page.keyboard.press("h")  # in the alphabet, beyond the labels in use
+        self.assertEqual(self.page.locator(".hints").count(), 0)
+        self.assertEqual(self.hash(), "#p=gibbs-sweep")
+
+    def test_a_scroll_cancels_the_hints(self):
+        self.open_tall()
+        self.press("f", "d")
+        self.assertGreater(self.page.locator(".hints .hint").count(), 0)
+        self.page.evaluate("document.getElementById('reader').scrollTop += 100")
+        self.page.wait_for_function("!document.querySelector('.hints')")
+
+    def test_with_the_pane_open_its_links_get_labels(self):
+        self.open("p=p-bit-array")
+        self.press("g", "m")
+        self.press("f", "d")
+        hrefs = [badge["href"] for badge in self.hint_badges()]
+        pane = self.visible_links("#mentions-pane")
+        self.assertTrue(pane)
+        self.assertTrue(all(href in hrefs for href in pane))
+        badge = next(badge for badge in self.hint_badges() if badge["href"] == "#p=first-argument")
+        self.page.keyboard.press(badge["label"][0])
+        if len(badge["label"]) > 1:
+            self.page.keyboard.press(badge["label"][1])
+        self.page.wait_for_function("location.hash === '#p=first-argument'")
+
+    def inject_links(self, selector, hrefs):
+        """Links put at the start of the first `selector`, in the order given."""
+        self.page.evaluate("""([selector, hrefs]) => { const holder = document.querySelector(selector);
+            hrefs.slice().reverse().forEach((href, index) => holder.prepend(Object.assign(document.createElement('a'), { href: href, textContent: 'injected ' + index + ' ' }))); }""",
+                           [selector, hrefs])
+
+    def test_three_citations_of_one_ref_get_one_label_on_the_first(self):
+        self.open("p=p-bit-array")
+        self.page.evaluate("""() => { const holder = document.querySelector('.page-body p');
+            for (let index = 0; index < 3; index += 1) {
+                const cite = document.querySelector('.page-body button.cite').cloneNode(true);
+                holder.prepend(cite, ' '); } }""")
+        first = self.page.evaluate("""() => {
+            const layout = document.getElementById('layout').getBoundingClientRect();
+            const starts = Array.from(document.querySelectorAll('#reader button.cite[data-ref="2024patel_pass"]'))
+                .map((cite) => cite.getClientRects()[0]).filter((box) => box && box.top >= layout.top && box.bottom <= layout.bottom);
+            starts.sort((one, other) => (Math.abs(one.top - other.top) > 3 ? one.top - other.top : one.left - other.left));
+            return { count: starts.length, left: starts[0].left, top: starts[0].top };
+        }""")
+        self.assertGreaterEqual(first["count"], 3)
+        self.press("f", "d")
+        cited = [badge for badge in self.hint_badges() if badge["ref"] == "2024patel_pass"]
+        self.assertEqual(len(cited), 1)
+        self.assertAlmostEqual(cited[0]["left"], first["left"], delta=0.5)
+        self.assertAlmostEqual(cited[0]["top"], first["top"], delta=0.5)
+
+    def test_a_page_linked_twice_gets_one_label_and_another_heading_its_own(self):
+        self.open("p=gibbs-sweep")
+        self.inject_links(".page-body p", ["#p=berkeley-ref", "#p=berkeley-ref", "#p=berkeley-ref&h=the-chip", "#p=berkeley-ref&h=the-chip"])
+        self.press("f", "d")
+        hrefs = [badge["href"] for badge in self.hint_badges()]
+        self.assertEqual(hrefs.count("#p=berkeley-ref"), 1)
+        self.assertEqual(hrefs.count("#p=berkeley-ref&h=the-chip"), 1)
+
+    def test_following_a_citation_label_goes_to_its_reference(self):
+        self.open("p=p-bit-array")
+        self.press("f", "d")
+        badge = next(badge for badge in self.hint_badges() if badge["ref"] == "2024patel_pass")
+        self.press(*badge["label"])
+        entry = '.references li[data-ref="2024patel_pass"]'
+        self.page.wait_for_selector(entry + ".flash")
+        self.assertEqual(self.page.locator(".hints").count(), 0)
+        self.page.wait_for_function("""(selector) => { const box = document.querySelector(selector).getBoundingClientRect();
+            return box.top >= 0 && box.bottom <= window.innerHeight; }""", arg=entry)
+        self.assertEqual(self.hash(), "#p=p-bit-array")
+
+    def test_a_link_in_the_page_and_the_pane_gets_one_label(self):
+        self.open("p=p-bit-array")
+        self.press("g", "m")
+        pane_href = self.page.locator("#mentions-pane a[href]").first.get_attribute("href")
+        self.inject_links(".page-body p", [pane_href])
+        self.assertEqual(self.page.evaluate("(href) => [document.querySelector('.page-body'), document.getElementById('mentions-pane')].map((scope) => Array.from(scope.querySelectorAll('a[href]')).some((link) => link.getAttribute('href') === href))", pane_href), [True, True])
+        self.press("f", "d")
+        hrefs = [badge["href"] for badge in self.hint_badges()]
+        self.assertEqual(hrefs.count(pane_href), 1)
+
+    def note_label(self, summary_text):
+        """The label on the note whose summary contains `summary_text`."""
+        return next(badge["label"] for badge in self.hint_badges() if badge["summary"] and summary_text in badge["summary"])
+
+    def test_fd_on_a_note_toggles_it_without_a_route(self):
+        self.open("p=gibbs-sweep")
+        self.page.evaluate("document.querySelector('[data-slug=\"cost\"]').scrollIntoView()")
+        self.page.wait_for_timeout(100)
+        self.assertEqual([is_open for _, is_open in self.notes_open()][:2], [True, False])
+        history = self.page.evaluate("history.length")
+        self.press("f", "d")
+        self.press(*self.note_label("Reads only"))  # open, so it closes
+        self.assertEqual(self.page.locator(".hints").count(), 0)
+        self.assertEqual([is_open for _, is_open in self.notes_open()][:2], [False, False])
+        self.press("f", "d")
+        self.press(*self.note_label("at length"))  # closed, so it opens
+        self.assertEqual([is_open for _, is_open in self.notes_open()][:2], [False, True])
+        self.assertTrue(self.page.is_visible('.note-body p:has-text("Line four")'))
+        self.assertEqual(self.hash(), "#p=gibbs-sweep")
+        self.assertEqual(self.page.evaluate("history.length"), history)
+
+    def test_fd_on_mentioned_by_opens_it(self):
+        self.open("p=p-bit-array")
+        self.page.evaluate("document.querySelector('.mentioned-by').scrollIntoView()")
+        self.page.wait_for_timeout(100)
+        self.assertFalse(self.page.evaluate("document.querySelector('.mentioned-by details').open"))
+        self.press("f", "d")
+        label = next(badge["label"] for badge in self.hint_badges() if badge["summary"] and badge["summary"].startswith("Mentioned by"))
+        self.press(*label)
+        self.assertTrue(self.page.evaluate("document.querySelector('.mentioned-by details').open"))
+        self.assertTrue(self.page.is_visible(".mentioned-by li"))
+        self.assertEqual(self.hash(), "#p=p-bit-array")
+
+    def test_fd_gives_a_note_out_of_view_no_label(self):
+        self.open("p=gibbs-sweep")
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.page.evaluate("document.querySelector('[data-slug=\"open-points\"]').scrollIntoView()")
+        self.page.wait_for_timeout(100)
+        self.assertTrue(self.page.evaluate("document.querySelector('.page-body details.note > summary').getBoundingClientRect().bottom < 0"))
+        self.press("f", "d")
+        summaries = [badge["summary"] for badge in self.hint_badges() if badge["summary"]]
+        self.assertFalse(any("Reads only" in summary for summary in summaries))
 
     def test_bundle_opens_alone(self):
         self.open("p=berkeley-ref", base=self.bundle)

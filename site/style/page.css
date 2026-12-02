@@ -74,7 +74,8 @@
 /* A jump lands an h2's top rule right under the top line; a smaller heading a few px below it. */
 .page-body h3[data-slug], .page-body h4[data-slug], .page-body h5[data-slug], .page-body h6[data-slug] { scroll-margin-top: 4px; }
 .anchor { margin-left: 0.4em; color: var(--ink-3); text-decoration: none; font-weight: 500; opacity: 0; }
-[data-slug]:hover .anchor, .anchor:focus-visible { opacity: 1; }
+/* The heading `za` would fold or open (keys.js zaTarget) always shows its #. */
+[data-slug]:hover .anchor, .anchor:focus-visible, .za-target .anchor { opacity: 1; }
 /* A ring for keyboard focus only; a click or a jump leaves none. */
 .anchor:focus:not(:focus-visible) { outline: none; }
 .page .anchor:hover { color: var(--accent-ink); }

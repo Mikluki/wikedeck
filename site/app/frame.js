@@ -1,5 +1,5 @@
 // ABOUTME: The view state and what every layer above shares: the route (page and heading) in the URL hash, the reader's preferences (text size, mentions pane) in localStorage, an event bus, and the DOM builder.
-// ABOUTME: Entry point: WIKI.frame.init() at boot; .go(route), .href(route), .route, .prefs, .setPref(name, value), .on(event, handler), .el(tag, attrs, children).
+// ABOUTME: Entry point: WIKI.frame.init() at boot; .go(route, options), .href(route), .route, .prefs, .setPref(name, value), .on(event, handler), .el(tag, attrs, children).
 (function () {
   'use strict';
   const WIKI = window.WIKI;
@@ -53,9 +53,8 @@
 
   // ==== the route: what the URL names ====
 
-  // `#p=<page id>&h=<heading slug>`; no `p` is the index. A change of page is a history entry, so
-  // Back and Forward walk pages; a jump within the page replaces the entry, so the entry holds the
-  // latest heading. The browser keeps them, frame.js only reads the hash.
+  // `#p=<page id>&h=<heading slug>`; no `p` is the index. The browser keeps the history entries
+  // (frame.go decides which movements make one); frame.js only reads the hash.
   frame.route = { page: null, heading: null };
 
   function parseHash(hashText) {
@@ -76,32 +75,48 @@
   };
   frame.absoluteHref = (route) => location.href.replace(/#.*$/, '') + frame.href(route);
 
-  // A new history entry for another page, the same entry for this page's headings; the route
-  // follows at once (a second key press right after reads the new route, not the one the
-  // browser's 'hashchange' would deliver a moment later). Either way the entry starts with no
-  // saved place, so it lands on its heading until the reader scrolls (page.js saves the place).
-  frame.go = function (route) {
+  // Which movements are history entries: a picked jump (a link clicked or followed by `fd`, a
+  // citation, a quick-open pick, `gg` `G`, the index) adds one, so Back returns to where the reader
+  // was; a step (`[` `]`) replaces the current one, so the entry holds the latest heading. A jump
+  // to the route already shown (its heading picked again in `fs`, its `#` clicked) replaces it
+  // too: it lands on the heading again, but Back would only return to the same route. Before
+  // adding, the entry being left keeps the reader's place (`state.scroll`), so Back returns to it
+  // exactly, mid-section too. The route follows at once (a second key press right after reads the
+  // new route, not the one the browser's 'hashchange' would deliver a moment later).
+  //
+  // `options.step`: replace the entry instead of adding one (only within the page; another page
+  // is always a new entry).
+  // `options.scroll`: the place the new entry holds. Without it the entry starts with no saved
+  // place, so it lands on its heading until the reader scrolls (page.js saves the place). With
+  // it, and the route unchanged (a citation, `gg` `G`), it is still a new entry, and no 'route'
+  // event follows: the caller moves the reader there itself.
+  frame.go = function (route, options) {
+    const step = Boolean(options && options.step);
+    const scroll = options && typeof options.scroll === 'number' ? options.scroll : null;
     const target = frame.href(route);
-    if (target === (location.hash || '#')) {
-      frame.emit('route', { route: frame.route, previous: frame.route, again: true });
-      return;
-    }
-    const samePage = (route.page || null) === frame.route.page;
+    const unchanged = target === (location.hash || '#');
+    const replace = step || (unchanged && scroll === null);
+    const push = !replace || (route.page || null) !== frame.route.page;
     const url = target === '#' ? location.pathname + location.search : target;
+    const entryState = scroll === null ? null : { scroll: scroll };
     try {
-      if (samePage) history.replaceState(null, '', url);
-      else history.pushState(null, '', url);
+      if (push) {
+        history.replaceState({ scroll: document.getElementById('reader').scrollTop }, '');
+        history.pushState(entryState, '', url);
+      } else history.replaceState(entryState, '', url);
     } catch (error) {
       // a browser that refuses the History API here still navigates; 'hashchange' follows
-      if (samePage) location.replace(target);
-      else location.hash = target;
+      if (unchanged) frame.emit('route', { route: frame.route, previous: frame.route });
+      else if (push) location.hash = target;
+      else location.replace(target);
       return;
     }
-    readRoute();
+    if (!unchanged) readRoute();
+    else if (scroll === null) frame.emit('route', { route: frame.route, previous: frame.route });
   };
 
   // A plain click on a link to a route (a page link, `[[#slug]]`, the index) goes through
-  // frame.go, so a jump within the page replaces the entry instead of adding one.
+  // frame.go, a history entry even when it stays on the page.
   function onLinkClick(event) {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest && event.target.closest('a[href^="#"]');
@@ -112,13 +127,23 @@
 
   const sameRoute = (first, second) => first.page === second.page && first.heading === second.heading;
 
-  // Back, Forward, a typed or clicked link: the hash changed under us.
+  // A typed or clicked link outside frame.go: the hash changed under us. Back and Forward come
+  // through onHistoryMove first, so the 'hashchange' after them finds the route already read.
   function readRoute() {
     const previous = frame.route;
     const route = parseHash(location.hash);
     if (sameRoute(route, previous)) return;
     frame.route = route;
     frame.emit('route', { route: route, previous: previous });
+  }
+
+  // Back and Forward ('popstate'): to another route, as readRoute; between two entries of one URL
+  // (a citation, `gg` `G`) the route stays and only the place moves, so page.js is told anyway
+  // and restores the entry's saved place.
+  function onHistoryMove() {
+    const route = parseHash(location.hash);
+    if (sameRoute(route, frame.route)) frame.emit('route', { route: frame.route, previous: frame.route });
+    else readRoute();
   }
 
   // ==== preferences: the reader's screen, not the link ====
@@ -187,6 +212,7 @@
   frame.init = function () {
     loadPrefs();
     frame.route = parseHash(location.hash);
+    window.addEventListener('popstate', onHistoryMove);
     window.addEventListener('hashchange', readRoute);
     document.addEventListener('click', onLinkClick);
   };
