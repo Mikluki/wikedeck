@@ -79,33 +79,35 @@
 /* Dark on screen only: paper prints light. */
 @media screen {
   :root[data-theme="dark"] {
+    /* Tokyo Night Moon (tokyonight.nvim, colors/moon.lua). */
     color-scheme: dark;
-    --bg: #131312;
-    --surface: #1a1a19;
-    --surface-2: #232321;
-    --surface-3: #2e2e2b;
-    --ink: #f3f2ee;
-    --ink-2: #c3c2b7;
-    --ink-3: #9a988f;
-    --line: #34342f;
-    --line-2: #2a2a27;
-    --hover: rgba(57, 135, 229, 0.12);
+    --bg: #1e2030;
+    --surface: #222436;
+    --surface-2: #2f334d;
+    --surface-3: #3b4261;
+    --ink: #c8d3f5;
+    --ink-2: #a9b1d6;
+    --ink-3: #737aa2;
+    --line: #3b4261;
+    --line-2: #2f334d;
+    --hover: rgba(130, 170, 255, 0.08);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 26px rgba(0, 0, 0, 0.45);
     --scrim: rgba(0, 0, 0, 0.55);
-    --accent: #3987e5;
-    --accent-ink: #86b6ef;
-    --accent-soft: rgba(57, 135, 229, 0.18);
-    --cat-1: #3987e5;
-    --cat-2: #d95926;
-    --cat-3: #199e70;
-    --cat-4: #c98500;
-    --cat-5: #d55181;
-    --cat-6: #2a9d2a;
-    --cat-7: #9085e9;
-    --cat-8: #e66767;
-    --cat-other: #8a877f;
-    --danger-bg: #3a1d1b;
-    --measured-ink: #3cc33c;
+    --accent: #82aaff;
+    --accent-ink: #82aaff;
+    --accent-soft: rgba(130, 170, 255, 0.16);
+    --cat-1: #82aaff;
+    --cat-2: #ff966c;
+    --cat-3: #4fd6be;
+    --cat-4: #ffc777;
+    --cat-5: #fca7ea;
+    --cat-6: #c3e88d;
+    --cat-7: #c099ff;
+    --cat-8: #ff757f;
+    --cat-other: #737aa2;
+    --danger: #ff757f;
+    --danger-bg: #3a2638;
+    --measured-ink: #c3e88d;
     --figure-plate: #f4f3ef;
   }
 }
