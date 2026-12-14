@@ -45,7 +45,7 @@
   // ==== links and citations ====
 
   // The build's LINK (tools/build.py): page id, heading slug, shown text; a table cell's bar is `\|`.
-  const PAGE_LINK = /^\[\[([a-z0-9][a-z0-9-]*)?(?:#([a-z0-9][a-z0-9-]*))?(?:\\?\|([^\]\n]*))?\]\]/;
+  const PAGE_LINK = /^\[\[([a-z0-9][a-z0-9_-]*)?(?:#([a-z0-9][a-z0-9-]*))?(?:\\?\|([^\]\n]*))?\]\]/;
   const REF_CITE = /^\[@([A-Za-z0-9][A-Za-z0-9_.:-]*)\]/;
 
   // The page being rendered: `[[#slug]]` links within it, and its figures are looked up on it.

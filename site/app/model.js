@@ -18,7 +18,7 @@
   model.plainText = (text) => String(text || '').replace(model.INLINE_MATH, (formula) => formula.slice(1, -1)).replace(/\\\$/g, '$');
 
   // A one-line field with its `[[links]]` read as what they show (their text, else the page's title), for places that take no link.
-  const PAGE_LINK = /\[\[([a-z0-9][a-z0-9-]*)?(?:#([a-z0-9][a-z0-9-]*))?(?:\\?\|([^\]\n]*))?\]\]/g;
+  const PAGE_LINK = /\[\[([a-z0-9][a-z0-9_-]*)?(?:#([a-z0-9][a-z0-9-]*))?(?:\\?\|([^\]\n]*))?\]\]/g;
   model.unlinked = (text) => String(text || '').replace(PAGE_LINK, (whole, pageId, headingSlug, shown) =>
     shown || (model.pageById[pageId] ? model.pageById[pageId].title : pageId || headingSlug));
 

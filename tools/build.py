@@ -11,8 +11,10 @@ Source (data/, the only thing an author edits):
 
     schema.toml              [meta] title, the kinds (label, colour token) and the number sources
     refs.bib                 reference registry, BibTeX: the key is the id a page cites
-    pages/<kind>/<id>.md     one page per file: TOML front matter between `+++` lines, then Markdown
-    figures/                 what a page shows with ![what it shows](figures/x.svg)
+    pages/<kind>/<id>.md     one page per file: TOML front matter between `+++` lines, then Markdown;
+                             or a symlink to such a file in another repository (a linked page)
+    figures/                 what a page shows with ![what it shows](figures/x.svg); a linked page
+                             shows files beside the file it links to, ![what it shows](x.svg)
 
 Output (site/data/, never edited by hand):
 
@@ -51,8 +53,9 @@ SITE_FIGURES_DIR = "data/figures"
 BUNDLE_NAME = "wiki.html"
 
 FRONT = re.compile(r"\A\+\+\+\n(.*?)\n\+\+\+\n?(.*)\Z", re.S)
-# A page id and a heading slug alike: lower-kebab-case.
-PAGE_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
+# A page or kind id: lower case, digits, `-` and `_` (an id keeps the name of a linked file's directory,
+# `re_hwgraph`). A heading slug has no `_` (slug()).
+PAGE_ID = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
 # ==== the page contract ====
 
@@ -64,7 +67,7 @@ NUMBER_SOURCES_WITH_REF = ("paper", "claimed")
 NUMBER_SOURCE_WITH_PAGE = "projected"
 REQUIRED_SOURCES = ("measured", "projected", "modeled", "paper", "claimed")
 SCHEMA_TABLES = ("meta", "kind", "numbers")
-KIND_KEYS = ("id", "label", "colour", "blurb")
+KIND_KEYS = ("id", "label", "colour", "blurb", "pinned")
 
 FIGURE_MEDIA_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                       ".webp": "image/webp"}
@@ -72,7 +75,7 @@ FIGURE_THEMES = ("light", "dark")
 
 # `[[id]]`, `[[id#slug]]`, `[[#slug]]` (this page), each with an optional `|shown text`; in a table
 # cell the bar is written `\|`. Groups: 1 the page id, 2 the heading slug, 3 the shown text.
-LINK = re.compile(r"\[\[([a-z0-9][a-z0-9-]*)?(?:#([a-z0-9][a-z0-9-]*))?(?:\\?\|([^\]\n]*))?\]\]")
+LINK = re.compile(r"\[\[([a-z0-9][a-z0-9_-]*)?(?:#([a-z0-9][a-z0-9-]*))?(?:\\?\|([^\]\n]*))?\]\]")
 # Anything written like a link; each must be a LINK.
 LINK_LIKE = re.compile(r"\[\[[^\]\n]*\]\]")
 REF_CITE = re.compile(rf"\[@({REF_KEY})\]")
@@ -280,7 +283,7 @@ def check_schema(schema: dict, where: str, tokens: set[str], errors: Errors) -> 
     for kind in schema.get("kind", []):
         kind_id = kind.get("id")
         if not isinstance(kind_id, str) or not PAGE_ID.fullmatch(kind_id):
-            errors.add(where, f"a [[kind]] needs an id in lower-kebab-case: {kind}")
+            errors.add(where, f"a [[kind]] needs an id of a-z, 0-9, - and _: {kind}")
             continue
         for key in kind:
             if key not in KIND_KEYS:
@@ -292,7 +295,12 @@ def check_schema(schema: dict, where: str, tokens: set[str], errors: Errors) -> 
             errors.add(where, f"kind {kind_id!r}: colour = {colour!r} is not a token in site/style/tokens.css (e.g. \"cat-1\")")
         if kind_id in kinds:
             errors.add(where, f"kind {kind_id!r} is declared twice")
-        kinds[kind_id] = {"id": kind_id, "label": kind.get("label", kind_id), "colour": colour, "blurb": kind.get("blurb", "")}
+        pinned = kind.get("pinned", [])
+        if not isinstance(pinned, list) or not all(isinstance(page_id, str) for page_id in pinned):
+            errors.add(where, f"kind {kind_id!r}: pinned must be a list of page ids")
+            pinned = []
+        kinds[kind_id] = {"id": kind_id, "label": kind.get("label", kind_id), "colour": colour, "blurb": kind.get("blurb", ""),
+                          "pinned": list(dict.fromkeys(pinned))}
     if not kinds:
         errors.add(where, "no [[kind]] declared")
     sources = {}
@@ -327,7 +335,8 @@ def load_page(path: Path, data_root: Path, errors: Errors) -> dict | None:
         errors.add(where, f"front matter is not valid TOML: {exc}")
         return None
     return {"id": path.stem, "kind": relative.parts[0], "source": where, "front": front, "body": match.group(2),
-            "body_line": match.string.count("\n", 0, match.start(2)) + 1}
+            "body_line": match.string.count("\n", 0, match.start(2)) + 1,
+            "linked_dir": path.resolve().parent if path.is_symlink() else None}
 
 
 def check_numbers(numbers, sources: dict, where: str, errors: Errors) -> list[dict]:
@@ -362,7 +371,7 @@ def check_numbers(numbers, sources: dict, where: str, errors: Errors) -> list[di
 def compile_page(raw: dict, kinds: dict, sources: dict, errors: Errors) -> dict:
     where, front = raw["source"], raw["front"]
     if not PAGE_ID.fullmatch(raw["id"]):
-        errors.add(where, f"file name {raw['id']!r} is not a lower-kebab-case id (a-z, 0-9, -)")
+        errors.add(where, f"file name {raw['id']!r} is not an id (a-z, 0-9, - and _)")
     if raw["kind"] not in kinds:
         errors.add(where, f"kind {raw['kind']!r} (the directory {PAGES_DIR}/{raw['kind']}/) is not a [[kind]] in schema.toml ({listed(kinds)})")
     for key in front:
@@ -401,8 +410,11 @@ def compile_page(raw: dict, kinds: dict, sources: dict, errors: Errors) -> dict:
     }
 
 
-def page_mentions(page: dict, pages_by_id: dict, ref_ids: set, errors: Errors) -> list[str]:
-    """Check every [[link]] and [@cite] of a page's prose; return the other pages it mentions (links to), in order."""
+def page_mentions(page: dict, pages_by_id: dict, absent_ids: set, ref_ids: set, errors: Errors) -> list[str]:
+    """Check every [[link]] and [@cite] of a page's prose; return the other pages it mentions (links to), in order.
+
+    A link to an absent page (a linked page whose file is not on this disk) is a note, not an error.
+    """
     where = page["source"]
     prose = without_code(page["body"])
     targets = []
@@ -414,6 +426,9 @@ def page_mentions(page: dict, pages_by_id: dict, ref_ids: set, errors: Errors) -
             continue
         target_id, heading_slug = link.group(1) or page["id"], link.group(2)
         target = pages_by_id.get(target_id)
+        if target is None and target_id in absent_ids:
+            errors.notes.append(f"{where}: {link_text} links a page that is not on this disk; the viewer shows it as text")
+            continue
         if target is None:
             errors.add(where, f"{link_text}: no page has the id {target_id!r}")
             continue
@@ -428,7 +443,9 @@ def page_mentions(page: dict, pages_by_id: dict, ref_ids: set, errors: Errors) -
         if number.get("ref"):
             cited.append(number["ref"])
         holder = number.get("page")
-        if holder is not None and holder not in pages_by_id:
+        if holder is not None and holder in absent_ids:
+            errors.notes.append(f"{where}: number {number.get('value')!r}: page {holder!r} is not on this disk")
+        elif holder is not None and holder not in pages_by_id:
             errors.add(where, f"number {number.get('value')!r}: page {holder!r} is not a page id")
     for ref in cited:
         if ref not in ref_ids:
@@ -441,37 +458,49 @@ def page_mentions(page: dict, pages_by_id: dict, ref_ids: set, errors: Errors) -
     return targets
 
 
-def checked_figure(target: str, where: str, data_root: Path, errors: Errors) -> dict[str, Path] | None:
+def checked_figure(target: str, where: str, data_root: Path, linked_dir: Path | None, errors: Errors) -> dict[str, Path] | None:
     """The figure's file for each theme, or None after reporting why `target` names none.
 
     `figures/x.svg` alone serves both themes; `figures/x-light.svg` with `figures/x-dark.svg`, one each.
+    On a linked page (`linked_dir`, the directory of the file it links to) the image is `x.svg`, a file there.
     """
     authored = Path(target)
-    if len(authored.parts) != 2 or authored.parts[0] != FIGURES_DIR:
+    if linked_dir is not None:
+        if len(authored.parts) != 1 or authored.name in (".", ".."):
+            errors.add(where, f"image {target!r} is not a file name: a linked page's figure is a file beside the file it links to")
+            return None
+        folder = linked_dir
+    elif len(authored.parts) != 2 or authored.parts[0] != FIGURES_DIR:
         errors.add(where, f"image {target!r} is not {FIGURES_DIR}/<file name>: every figure is a file directly in data/{FIGURES_DIR}/")
         return None
+    else:
+        folder = data_root
     if authored.suffix.lower() not in FIGURE_MEDIA_TYPES:
         errors.add(where, f"image {target!r} is not a type the viewer shows ({listed(FIGURE_MEDIA_TYPES)})")
         return None
     variants = {theme: authored.with_name(f"{authored.stem}-{theme}{authored.suffix}") for theme in FIGURE_THEMES}
-    present = [theme for theme in FIGURE_THEMES if (data_root / variants[theme]).is_file()]
-    if (data_root / authored).is_file():
+    present = [theme for theme in FIGURE_THEMES if (folder / variants[theme]).is_file()]
+    if (folder / authored).is_file():
         if present:
             errors.add(where, f"figure {target!r} is ambiguous: keep {authored.name} alone, or only its -light and -dark pair")
             return None
-        return {theme: data_root / authored for theme in FIGURE_THEMES}
+        return {theme: folder / authored for theme in FIGURE_THEMES}
     if not present:
-        errors.add(where, f"figure {target!r} is not a file in data/ (nor its -light / -dark pair)")
+        errors.add(where, f"figure {target!r} is not a file in {'the linked directory' if linked_dir else 'data/'} (nor its -light / -dark pair)")
         return None
     if len(present) == 1:
         missing = next(theme for theme in FIGURE_THEMES if theme not in present)
         errors.add(where, f"figure {target!r}: {variants[present[0]].name} has no {variants[missing].name}; a pair needs both")
         return None
-    return {theme: data_root / variants[theme] for theme in FIGURE_THEMES}
+    return {theme: folder / variants[theme] for theme in FIGURE_THEMES}
 
 
-def page_figures(page: dict, data_root: Path, errors: Errors) -> list[tuple[str, Path]]:
-    """Fill the page's `figures` (an image's target -> {light, dark, raster}); return (site path, file) pairs to copy."""
+def page_figures(page: dict, data_root: Path, linked_dir: Path | None, errors: Errors) -> list[tuple[str, Path]]:
+    """Fill the page's `figures` (an image's target -> {light, dark, raster}); return (site path, file) pairs to copy.
+
+    A linked page's figure is copied as `<page id>-<file name>`: two linked directories may hold the same name.
+    """
+    prefix = f"{page['id']}-" if linked_dir is not None else ""
     pairs = []
     for image in MARKDOWN_IMAGE.finditer(without_code(page["body"])):
         alt, target = image.group(1).strip(), image.group(2)
@@ -479,10 +508,10 @@ def page_figures(page: dict, data_root: Path, errors: Errors) -> list[tuple[str,
             errors.add(page["source"], f"image {image.group(0)!r} has no alt text; write what it shows: ![what it shows]({target})")
         if target in page["figures"]:
             continue
-        files = checked_figure(target, page["source"], data_root, errors)
+        files = checked_figure(target, page["source"], data_root, linked_dir, errors)
         if files is None:
             continue
-        page["figures"][target] = {theme: f"{SITE_FIGURES_DIR}/{files[theme].name}" for theme in FIGURE_THEMES}
+        page["figures"][target] = {theme: f"{SITE_FIGURES_DIR}/{prefix}{files[theme].name}" for theme in FIGURE_THEMES}
         page["figures"][target]["raster"] = Path(target).suffix.lower() != ".svg"
         pairs += [(page["figures"][target][theme], files[theme]) for theme in FIGURE_THEMES]
     return pairs
@@ -492,7 +521,7 @@ def page_figures(page: dict, data_root: Path, errors: Errors) -> list[tuple[str,
 
 
 class Graph(dict):
-    """graph.json as a dict, plus `figure_sources` (a figure's site path -> its file in data/figures/), not part of the JSON."""
+    """graph.json as a dict, plus `figure_sources` (a figure's site path -> its file), not part of the JSON."""
 
     figure_sources: dict
 
@@ -520,25 +549,53 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
         (errors if problem.level == "error" else errors.notes).append(problem.text(refs_path.relative_to(base).as_posix()))
     ref_ids = {ref["id"] for ref in refs}
 
-    raw_pages = [raw for path in sorted((data_root / PAGES_DIR).rglob("*.md")) if (raw := load_page(path, data_root, errors))]
-    first_path = {}
+    page_paths = sorted((data_root / PAGES_DIR).rglob("*.md"))
+    # A linked page whose file is not on this disk (its repository not checked out beside this one) is left out
+    # with a note, and so is every link to it: a fresh clone still builds.
+    absent_ids = set()
+    for path in page_paths:
+        if path.is_symlink() and not path.exists():
+            absent_ids.add(path.stem)
+            errors.notes.append(f"{path.relative_to(base).as_posix()}: links to {path.readlink()}, which is not on this disk; "
+                                "the page is left out")
+    raw_pages = [raw for path in page_paths if path.stem not in absent_ids and (raw := load_page(path, data_root, errors))]
+    first_path, spelled = {}, {}
     for raw in raw_pages:
         if raw["id"] in first_path:
             errors.add(raw["source"], f"id {raw['id']!r} is taken by {first_path[raw['id']]}; ids are unique across kinds")
-        else:
-            first_path[raw["id"]] = raw["source"]
+            continue
+        first_path[raw["id"]] = raw["source"]
+        other = spelled.setdefault(raw["id"].replace("_", "-"), raw["id"])
+        if other != raw["id"]:
+            errors.add(raw["source"], f"id {raw['id']!r} differs from {other!r} ({first_path[other]}) only in _ and -; rename one")
     pages = [compile_page(raw, kinds, sources, errors) for raw in raw_pages]
     kind_rank = {kind_id: index for index, kind_id in enumerate(kinds)}
-    pages.sort(key=lambda page: (kind_rank.get(page["kind"], len(kind_rank)), page["title"].casefold(), page["id"]))
+
+    def pin_rank(page):
+        pinned = kinds.get(page["kind"], {}).get("pinned", [])
+        return pinned.index(page["id"]) if page["id"] in pinned else len(pinned)
+
+    # A kind's pinned pages first, in the order listed; then the rest by title.
+    pages.sort(key=lambda page: (kind_rank.get(page["kind"], len(kind_rank)), pin_rank(page), page["title"].casefold(), page["id"]))
     pages_by_id = {}
     for page in pages:
         pages_by_id.setdefault(page["id"], page)
 
+    for kind in kinds.values():
+        for page_id in kind["pinned"]:
+            page = pages_by_id.get(page_id)
+            if page_id in absent_ids:
+                errors.notes.append(f"{schema_path.relative_to(base).as_posix()}: kind {kind['id']!r} pins {page_id!r}, which is not on this disk")
+            elif page is None or page["kind"] != kind["id"]:
+                errors.add(schema_path.relative_to(base).as_posix(), f"kind {kind['id']!r} pins {page_id!r}, which is not a page of that kind")
+    linked_dirs = {raw["id"]: raw["linked_dir"] for raw in raw_pages}
     mentions, figure_sources = [], {}
     for page in pages:
-        for target_id in page_mentions(page, pages_by_id, ref_ids, errors):
+        for target_id in page_mentions(page, pages_by_id, absent_ids, ref_ids, errors):
             mentions.append({"source": page["id"], "target": target_id})
-        figure_sources.update(page_figures(page, data_root, errors))
+        for site_path, figure_path in page_figures(page, data_root, linked_dirs.get(page["id"]), errors):
+            if figure_sources.setdefault(site_path, figure_path) != figure_path:
+                errors.add(page["source"], f"figure {figure_path} would be copied to {site_path}, which holds {figure_sources[site_path]}; rename one")
 
     cited = {ref_id for page in pages for ref_id in page["refs"]}
     for ref in refs:

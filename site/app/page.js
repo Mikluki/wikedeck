@@ -28,7 +28,7 @@
       if (!members.length) return null;
       return el('section', { class: 'index-kind' }, [
         el('h2', null, [kindDot(kind.id), kind.label, el('span', { class: 'count', text: String(members.length) })]),
-        el('ul', { class: 'index-list' }, members.map((member) => el('li', null, el('a', { href: frame.href({ page: member.id }) }, [
+        el('ul', { class: 'index-list' }, members.map((member) => el('li', { class: (kind.pinned || []).includes(member.id) ? 'pinned' : null }, el('a', { href: frame.href({ page: member.id }) }, [
           mathSpan({ class: 'index-title' }, member.title),
           mathSpan({ class: 'index-tagline' }, model.unlinked(member.tagline)),
           member.as_of ? el('span', { class: 'index-as-of', text: 'as of ' + member.as_of }) : null

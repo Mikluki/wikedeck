@@ -51,7 +51,7 @@ class Derives(_Fixture):
         self.assertEqual([page["id"] for page in self.graph["pages"]],
                          ["p-bit-array", "gibbs-sweep", "berkeley-ref", "first-argument", "clock-tree", "open-question"])
         self.assertEqual(self.pages["berkeley-ref"]["kind"], "reference")
-        self.assertEqual(self.graph["kinds"][0], {"id": "hardware", "label": "Hardware", "colour": "cat-1", "blurb": ""})
+        self.assertEqual(self.graph["kinds"][0], {"id": "hardware", "label": "Hardware", "colour": "cat-1", "blurb": "", "pinned": []})
 
     def test_mentions_are_derived_once_per_pair_and_skip_self_and_code(self):
         mentions = {(mention["source"], mention["target"]) for mention in self.graph["mentions"]}
@@ -189,6 +189,14 @@ class Fails(_Fixture):
                          "colour = 'purple' is not a token")
         self.assertFails({"schema.toml": build_schema_with('  { id = "modeled", label = "modeled", blurb = "Our calculation." },\n', '')},
                          "'modeled' is missing")
+        self.assertFails({"schema.toml": build_schema_with('colour = "cat-other"', 'colour = "cat-other"\npinned = ["gibbs-sweep"]')},
+                         "kind 'open' pins 'gibbs-sweep', which is not a page of that kind")
+
+    def test_pinned_pages_lead_their_kind(self):
+        graph, errors = self.build({"schema.toml": build_schema_with('colour = "cat-other"', 'colour = "cat-other"\npinned = ["open-question"]')})
+        self.assertEqual(list(errors), [])
+        self.assertEqual([page["id"] for page in graph["pages"] if page["kind"] == "open"], ["open-question", "clock-tree"])
+        self.assertEqual(next(kind for kind in graph["kinds"] if kind["id"] == "open")["pinned"], ["open-question"])
 
     def test_math_outside_dollars(self):
         self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "It costs $5.\n")},
@@ -227,6 +235,52 @@ class Fails(_Fixture):
 
     def test_bad_refs_bib(self):
         self.assertFails({"refs.bib": "@article{broken,\n  title = {No close\n"}, "refs.bib", "never closes")
+
+
+class LinkedPages(unittest.TestCase):
+    """A page that is a symlink to a file in another repository: its id, its figures beside the file, and a missing file."""
+
+    LINKED = page_text('title = "Demo design"\ntagline = "A design of ours."',
+                       "## Schematic\n\n![The demo schematic](step.svg)\n")
+
+    def build_linked(self, overrides=None, linked_body=LINKED, present=True):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            data = write_data(root / "wiki", {"pages/open/open-question.md": page_text(
+                'title = "Q"\ntagline = "Q."', "See [[re_demo]] and [[re_demo#schematic]].\n"), **(overrides or {})})
+            design = root / "other" / "sim" / "re_demo"
+            if present:
+                design.mkdir(parents=True)
+                (design / "README.md").write_text(linked_body, encoding="utf-8")
+                (design / "step.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n', encoding="utf-8")
+            (data / "pages" / "open" / "re_demo.md").symlink_to("../../../../other/sim/re_demo/README.md")
+            graph, errors = build.build(data)
+            return graph, errors, design
+
+    def test_linked_page_takes_its_id_from_the_link_and_its_figures_from_beside_the_file(self):
+        graph, errors, design = self.build_linked()
+        self.assertEqual(list(errors), [])
+        page = next(page for page in graph["pages"] if page["id"] == "re_demo")
+        self.assertEqual(page["source"], "data/pages/open/re_demo.md")
+        self.assertEqual(page["figures"]["step.svg"]["light"], "data/figures/re_demo-step.svg")
+        self.assertEqual(graph.figure_sources["data/figures/re_demo-step.svg"], (design / "step.svg").resolve())
+        self.assertIn({"source": "open-question", "target": "re_demo"}, graph["mentions"])
+
+    def test_linked_page_figure_is_a_file_name(self):
+        body = page_text('title = "D"\ntagline = "D."', "![The sweep](figures/sweep.svg)\n")
+        _, errors, _ = self.build_linked(linked_body=body)
+        self.assertTrue(any("is not a file name" in error for error in errors), list(errors))
+
+    def test_missing_linked_file_is_a_note_and_its_links_are_notes(self):
+        graph, errors, _ = self.build_linked(present=False)
+        self.assertEqual(list(errors), [])
+        self.assertNotIn("re_demo", [page["id"] for page in graph["pages"]])
+        self.assertTrue(any("re_demo.md: links to" in note and "not on this disk" in note for note in errors.notes), errors.notes)
+        self.assertTrue(any("[[re_demo#schematic]] links a page that is not on this disk" in note for note in errors.notes), errors.notes)
+
+    def test_ids_differing_only_in_underscore_and_hyphen(self):
+        _, errors, _ = self.build_linked({"pages/hardware/re-demo.md": page_text('title = "R"\ntagline = "R."')})
+        self.assertTrue(any("only in _ and -" in error for error in errors), list(errors))
 
 
 def build_schema_with(old: str, new: str) -> str:
