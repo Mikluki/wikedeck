@@ -1,4 +1,4 @@
-// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` MathML via temml, a figure the file for the reader's theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short).
+// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` MathML via temml, a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short).
 // ABOUTME: Entry points: WIKI.markdown.render(text, page) for a page body, .inline(text, page) for a one-line field with links, .mathHtml(text) for a plain field (escaped text, its `$…$` as math).
 (function () {
   'use strict';
@@ -69,7 +69,7 @@
   // ==== notes ====
 
   // A note opens by default when its body is at most this many non-blank source lines and holds
-  // no figure and no table; otherwise it shows only its summary.
+  // no figure, demo or table; otherwise it shows only its summary.
   const NOTE_OPEN_MAX_LINES = 3;
   const NOTE_START = /^ {0,3}> ?\[!NOTE\]/;
   const QUOTE_LINES = /^(?: {0,3}>[^\n]*(?:\n|$))+/;
@@ -78,7 +78,7 @@
   function noteHtml(token) {
     const summaryHtml = this.parser.parseInline(token.summaryTokens);
     const bodyHtml = this.parser.parse(token.bodyTokens);
-    const opensByDefault = token.bodyLineCount <= NOTE_OPEN_MAX_LINES && !/<(?:img|table)\b/.test(bodyHtml);
+    const opensByDefault = token.bodyLineCount <= NOTE_OPEN_MAX_LINES && !/<(?:img|iframe|table)\b/.test(bodyHtml);
     return '<details class="note"' + (opensByDefault ? ' open' : '') + '><summary>' + summaryHtml + '</summary>' +
       (bodyHtml ? '<div class="note-body">' + bodyHtml + '</div>' : '') + '</details>\n';
   }
@@ -155,9 +155,27 @@
   const MATH_ANYWHERE = new RegExp('\\$\\$[\\s\\S]+?\\$\\$|' + model.INLINE_MATH.source, 'g');
   const maskMath = (source) => source.replace(MATH_ANYWHERE, (formula) => '$' + 'a'.repeat(formula.length - 2) + '$');
 
+  // ==== demos ====
+
+  // A demo runs sandboxed (scripts only, in an opaque origin: it cannot reach the wiki's page or storage) at the
+  // height its file declares. It learns the theme from `#theme=light|dark` when it loads and from a message
+  // { theme } on every change (and on load, in case it changed while loading). On paper, its alt text instead.
+  function demoHtml(demo, altText) {
+    return '<iframe class="demo" src="' + escapeHtml(demo.src + '#theme=' + WIKI.theme.current()) + '" height="' + Number(demo.height) +
+      '" title="' + escapeHtml(model.plainText(altText)) + '" sandbox="allow-scripts" loading="lazy"></iframe>' +
+      '<span class="demo-print">Interactive in the wiki: ' + markdown.mathHtml(altText) + '</span>';
+  }
+
+  const tellTheme = (frameElement, themeName) => frameElement.contentWindow && frameElement.contentWindow.postMessage({ theme: themeName }, '*');
+  document.addEventListener('load', (event) => {
+    if (event.target instanceof HTMLIFrameElement && event.target.classList.contains('demo')) tellTheme(event.target, WIKI.theme.current());
+  }, true);
+
   const renderer = {
-    // A figure of the page: both theme files carried, the current theme's shown; a raster one sits on a plate in dark mode.
+    // A demo of the page, else a figure of the page: both theme files carried, the current theme's shown; a raster one sits on a plate in dark mode.
     image(token) {
+      const demo = renderingPage && renderingPage.demos[token.href];
+      if (demo) return demoHtml(demo, token.text);
       const figure = renderingPage && renderingPage.figures[token.href];
       if (!figure) return false;
       return '<img class="figure' + (figure.raster ? ' raster' : '') + '" src="' + escapeHtml(figure[WIKI.theme.current()]) +
@@ -201,8 +219,9 @@
     }
   };
 
-  // Every figure on screen swaps to the file drawn for the new theme.
+  // Every figure on screen swaps to the file drawn for the new theme; every demo is told it.
   WIKI.theme.onChange((themeName) => {
     for (const image of document.querySelectorAll('img.figure')) image.setAttribute('src', image.dataset[themeName]);
+    for (const frameElement of document.querySelectorAll('iframe.demo')) tellTheme(frameElement, themeName);
   });
 })();

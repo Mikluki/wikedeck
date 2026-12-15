@@ -1,4 +1,4 @@
-# ABOUTME: Unit tests of tools/build.py on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures), every error it must fail on, the site it writes (with the repo root) and the bundle (without it); also serve.py's URL and detached browser opener and check_refs's offline checks.
+# ABOUTME: Unit tests of tools/build.py on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures, demos), every error it must fail on, the site it writes (with the repo root, figures and demos) and the bundle (without the root, demos inlined); also serve.py's URL and detached browser opener and check_refs's offline checks.
 # ABOUTME: Entry point: `PYTHONPATH=tools python3 -m unittest discover -s tests`; never reads or writes the real data/ or site/data/.
 import json
 import shutil
@@ -12,7 +12,7 @@ import bib
 import build
 import check_refs
 import serve
-from wiki_fixture import SCHEMA, write_data
+from wiki_fixture import DEMO, SCHEMA, write_data
 
 
 def page_text(front: str, body: str = "Text.\n") -> str:
@@ -93,6 +93,11 @@ class Derives(_Fixture):
             "light": "data/figures/sweep-light.svg", "dark": "data/figures/sweep-dark.svg", "raster": False}})
         self.assertEqual(self.pages["berkeley-ref"]["figures"]["figures/chip.png"]["raster"], True)
 
+    def test_demos_take_their_height_from_the_file_and_are_not_figures(self):
+        self.assertEqual(self.pages["clock-tree"]["demos"], {"demos/share.html": {"src": "data/demos/share.html", "height": 120}})
+        self.assertEqual(self.pages["clock-tree"]["figures"], {})
+        self.assertEqual(self.pages["gibbs-sweep"]["demos"], {})
+
 
 class Fails(_Fixture):
     """Every rule the build holds, broken once."""
@@ -126,6 +131,24 @@ class Fails(_Fixture):
                          "has no alt text")
         self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "![x](https://example.org/x.png)\n")},
                          "is not figures/<file name>")
+
+    def test_demo_rules(self):
+        embeds = {"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "![A demo](demos/gone.html)\n")}
+        self.assertFails(embeds, "open-question.md", "demo 'demos/gone.html' is not a file in data/")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "![A demo](figures/share.html)\n")},
+                         "demo 'figures/share.html' is not demos/<file name>.html")
+        self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "![](demos/share.html)\n")},
+                         "has no alt text")
+        self.assertFails({"demos/share.html": DEMO.replace('<meta name="demo-height" content="120">', "")},
+                         "clock-tree.md", "demo 'demos/share.html' declares no height")
+        for loads in ('<script src="share.js"></script>', '<link rel="stylesheet" href="share.css">',
+                      "<style>body { background: url(grid.png); }</style>", "<style>@import 'share.css';</style>"):
+            self.assertFails({"demos/share.html": DEMO.replace("</head>", loads + "</head>")}, "demo 'demos/share.html' loads", "a demo is one file")
+
+    def test_demo_may_hold_fragment_and_data_references(self):
+        inline = '<svg><use href="#dot"/></svg><img src="data:image/png;base64,AAAA" alt="">'
+        _, errors = self.build({"demos/share.html": DEMO.replace("</body>", inline + "</body>")})
+        self.assertEqual(list(errors), [])
 
     def test_note_without_a_summary(self):
         self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "Text.\n\n> [!NOTE]\n> The body.\n")},
@@ -313,8 +336,11 @@ class Writes(unittest.TestCase):
             self.assertTrue((site / "data" / "graph.js").read_text(encoding="utf-8").startswith("window.GRAPH = {"))
             self.assertEqual(sorted(path.name for path in (site / "data" / "figures").iterdir()),
                              ["chip.png", "sweep-dark.svg", "sweep-light.svg"])
+            self.assertEqual((site / "data" / "demos" / "share.html").read_text(encoding="utf-8"), DEMO)
             bundle = build.Write.bundle(site, root / "dist")
             html = bundle.read_text(encoding="utf-8")
+            self.assertIn('"src": "data:text/html;charset=utf-8;base64,', html)
+            self.assertNotIn("data/demos/", html)
             self.assertNotIn('<script src="', html)
             self.assertNotIn('<link rel="stylesheet"', html)
             self.assertIn("data:image/png;base64,", html)

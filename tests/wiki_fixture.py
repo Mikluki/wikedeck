@@ -1,4 +1,4 @@
-# ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers, figures and notes), written to a temp dir for tests.
+# ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers, figures, a demo and notes), written to a temp dir for tests.
 # ABOUTME: Entry point: write_data(root, overrides=None) -> the data dir; an override maps a path under data/ to new text (or None to delete it); tests never read the real data/.
 import struct
 import zlib
@@ -177,6 +177,10 @@ title = "Clock tree"
 tagline = "How far one clock reaches."
 +++
 One clock for the whole array.
+
+![A slider setting the clock's share of the power](demos/share.html)
+
+*Drag it.*
 ''',
     "pages/open/open-question.md": '''+++
 title = "Open question"
@@ -185,6 +189,22 @@ tagline = "Does the sweep need a clock?"
 Nothing yet.
 ''',
 }
+
+# A demo: a slider and its value, and the theme the wiki tells it (#theme=… on load, a message on a change).
+DEMO = '''<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="demo-height" content="120">
+<style>:root { color-scheme: light; } :root[data-theme="dark"] { color-scheme: dark; }</style>
+<script>
+const applyTheme = (theme) => { if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme; };
+applyTheme(new URLSearchParams(location.hash.slice(1)).get('theme') || 'light');
+addEventListener('message', (event) => applyTheme(event.data && event.data.theme));
+</script></head>
+<body><input id="share" type="range" min="0" max="100" value="30"><output id="shown">30</output>
+<script>
+const share = document.getElementById('share');
+share.addEventListener('input', () => { document.getElementById('shown').textContent = share.value; });
+</script></body></html>
+'''
 
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120"><rect width="400" height="120" fill="{fill}"/></svg>\n'
 
@@ -202,7 +222,7 @@ def write_data(root: Path, overrides: dict | None = None) -> Path:
     data = Path(root) / "data"
     files = {"schema.toml": SCHEMA, "refs.bib": REFS, **PAGES,
              "figures/sweep-light.svg": SVG.format(fill="#dddddd"), "figures/sweep-dark.svg": SVG.format(fill="#222222"),
-             "figures/chip.png": png_bytes()}
+             "figures/chip.png": png_bytes(), "demos/share.html": DEMO}
     files.update(overrides or {})
     for relative, content in files.items():
         if content is None:

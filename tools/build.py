@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-# ABOUTME: Compiles the wiki's data/ tree (pages, schema, refs, figures) into the one JSON file the viewer reads; any error and nothing is written.
+# ABOUTME: Compiles the wiki's data/ tree (pages, schema, refs, figures, demos) into the one JSON file the viewer reads; any error and nothing is written.
 # ABOUTME: Entry point: `tools/build.py` (write site/data/), `--check` (validate only), `--bundle` (also dist/wiki.html, one file to send).
 """Build the wiki.
 
@@ -15,12 +15,15 @@ Source (data/, the only thing an author edits):
                              or a symlink to such a file in another repository (a linked page)
     figures/                 what a page shows with ![what it shows](figures/x.svg); a linked page
                              shows files beside the file it links to, ![what it shows](x.svg)
+    demos/                   interactive demos, one self-contained HTML file each, embedded the way a
+                             figure is: ![what it shows](demos/x.html); the viewer runs it in a sandboxed iframe
 
 Output (site/data/, never edited by hand):
 
     graph.json   every page, its headings, the mentions between pages, the refs; the viewer's only input
     graph.js     the same as `window.GRAPH = ...`, so site/index.html opens from file://
     figures/     the figures the pages show, by file name
+    demos/       the demos the pages embed, by file name
 
 The one relation is derived: page A mentions page B when A's prose holds [[b]] (or [[b#heading]]);
 the viewer reads it both ways ("Mentioned by", the mentions pane). Every link, heading anchor, ref,
@@ -50,6 +53,8 @@ PAGES_DIR = "pages"
 FIGURES_DIR = "figures"
 # Where figures are copied, relative to site/; a figure's site path is this plus its file name.
 SITE_FIGURES_DIR = "data/figures"
+DEMOS_DIR = "demos"
+SITE_DEMOS_DIR = "data/demos"
 BUNDLE_NAME = "wiki.html"
 
 FRONT = re.compile(r"\A\+\+\+\n(.*?)\n\+\+\+\n?(.*)\Z", re.S)
@@ -71,6 +76,15 @@ SOURCE_REQUIRES = {"ref": "\"<key in refs.bib>\"", "page": "\"<id of the page ho
 FIGURE_MEDIA_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                       ".webp": "image/webp"}
 FIGURE_THEMES = ("light", "dark")
+
+# A demo is one HTML file, run in a sandboxed iframe; the bundle inlines it as a data URI, so it loads nothing
+# else: no attribute src="file" or href="file" (only "#…" and "data:…"), no CSS url(file) or @import.
+DEMO_SUFFIX = ".html"
+DEMO_MEDIA_TYPES = {DEMO_SUFFIX: "text/html;charset=utf-8"}
+# The iframe's height in CSS px, declared by the demo: <meta name="demo-height" content="320">.
+DEMO_HEIGHT = re.compile(r"""<meta\s+name=["']demo-height["']\s+content=["'](\d+)["']\s*/?>""", re.I)
+DEMO_FILE_REFERENCE = re.compile(r"""\s(?:src|href)\s*=\s*["']([^"']*)["']|url\(\s*["']?([^"')\s]*)|@import\s+(?:url\(\s*)?["']?([^"');\s]*)""", re.I)
+DEMO_INLINE_TARGETS = ("#", "data:")
 
 # `[[id]]`, `[[id#slug]]`, `[[#slug]]` (this page), each with an optional `|shown text`; in a table
 # cell the bar is written `\|`. Groups: 1 the page id, 2 the heading slug, 3 the shown text.
@@ -408,6 +422,7 @@ def compile_page(raw: dict, kinds: dict, sources: dict, errors: Errors) -> dict:
         "body": raw["body"].strip("\n"),
         "headings": headings(raw["body"], where, raw["body_line"], errors),
         "figures": {},
+        "demos": {},
         "source": where,
     }
 
@@ -501,6 +516,7 @@ def page_figures(page: dict, data_root: Path, linked_dir: Path | None, errors: E
     """Fill the page's `figures` (an image's target -> {light, dark, raster}); return (site path, file) pairs to copy.
 
     A linked page's figure is copied as `<page id>-<file name>`: two linked directories may hold the same name.
+    An image whose target is an .html file is a demo (page_demos).
     """
     prefix = f"{page['id']}-" if linked_dir is not None else ""
     pairs = []
@@ -508,7 +524,7 @@ def page_figures(page: dict, data_root: Path, linked_dir: Path | None, errors: E
         alt, target = image.group(1).strip(), image.group(2)
         if not alt:
             errors.add(page["source"], f"image {image.group(0)!r} has no alt text; write what it shows: ![what it shows]({target})")
-        if target in page["figures"]:
+        if target in page["figures"] or Path(target).suffix.lower() == DEMO_SUFFIX:
             continue
         files = checked_figure(target, page["source"], data_root, linked_dir, errors)
         if files is None:
@@ -519,13 +535,67 @@ def page_figures(page: dict, data_root: Path, linked_dir: Path | None, errors: E
     return pairs
 
 
+def checked_demo(target: str, where: str, data_root: Path, linked_dir: Path | None, errors: Errors) -> tuple[Path, int] | None:
+    """The demo's file and its declared height, or None after reporting why `target` names no demo the bundle can inline.
+
+    `demos/x.html` is a file directly in data/demos/; on a linked page, `x.html` is a file beside the file it links to.
+    """
+    authored = Path(target)
+    if linked_dir is not None:
+        if len(authored.parts) != 1 or authored.name in (".", ".."):
+            errors.add(where, f"demo {target!r} is not a file name: a linked page's demo is a file beside the file it links to")
+            return None
+        path = linked_dir / authored
+    elif len(authored.parts) != 2 or authored.parts[0] != DEMOS_DIR:
+        errors.add(where, f"demo {target!r} is not {DEMOS_DIR}/<file name>{DEMO_SUFFIX}: every demo is a file directly in data/{DEMOS_DIR}/")
+        return None
+    else:
+        path = data_root / authored
+    if not path.is_file():
+        errors.add(where, f"demo {target!r} is not a file in {'the linked directory' if linked_dir else 'data/'}")
+        return None
+    html = path.read_text(encoding="utf-8")
+    height = DEMO_HEIGHT.search(html)
+    if not height or int(height.group(1)) == 0:
+        errors.add(where, f"demo {target!r} declares no height: put <meta name=\"demo-height\" content=\"320\"> (CSS px) in its <head>")
+        return None
+    for reference in DEMO_FILE_REFERENCE.finditer(html):
+        named = next(group for group in reference.groups() if group is not None)
+        if named and not named.startswith(DEMO_INLINE_TARGETS):
+            errors.add(where, f"demo {target!r} loads {named!r} ({reference.group(0).strip()!r}); a demo is one file: "
+                              "inline its scripts, styles and images (data: URIs)")
+            return None
+    return path, int(height.group(1))
+
+
+def page_demos(page: dict, data_root: Path, linked_dir: Path | None, errors: Errors) -> list[tuple[str, Path]]:
+    """Fill the page's `demos` (an .html image target -> {src, height}); return (site path, file) pairs to copy.
+
+    A linked page's demo is copied as `<page id>-<file name>`, as its figures are.
+    """
+    prefix = f"{page['id']}-" if linked_dir is not None else ""
+    pairs = []
+    for image in MARKDOWN_IMAGE.finditer(without_code(page["body"])):
+        target = image.group(2)
+        if Path(target).suffix.lower() != DEMO_SUFFIX or target in page["demos"]:
+            continue
+        found = checked_demo(target, page["source"], data_root, linked_dir, errors)
+        if found is None:
+            continue
+        path, height = found
+        page["demos"][target] = {"src": f"{SITE_DEMOS_DIR}/{prefix}{path.name}", "height": height}
+        pairs.append((page["demos"][target]["src"], path))
+    return pairs
+
+
 # ==== build ====
 
 
 class Graph(dict):
-    """graph.json as a dict, plus `figure_sources` (a figure's site path -> its file), not part of the JSON."""
+    """graph.json as a dict, plus `figure_sources` and `demo_sources` (a site path -> its file), not part of the JSON."""
 
     figure_sources: dict
+    demo_sources: dict
 
 
 def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph, Errors]:
@@ -591,13 +661,16 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
             elif page is None or page["kind"] != kind["id"]:
                 errors.add(schema_path.relative_to(base).as_posix(), f"kind {kind['id']!r} pins {page_id!r}, which is not a page of that kind")
     linked_dirs = {raw["id"]: raw["linked_dir"] for raw in raw_pages}
-    mentions, figure_sources = [], {}
+    mentions, figure_sources, demo_sources = [], {}, {}
     for page in pages:
         for target_id in page_mentions(page, pages_by_id, absent_ids, ref_ids, errors):
             mentions.append({"source": page["id"], "target": target_id})
         for site_path, figure_path in page_figures(page, data_root, linked_dirs.get(page["id"]), errors):
             if figure_sources.setdefault(site_path, figure_path) != figure_path:
                 errors.add(page["source"], f"figure {figure_path} would be copied to {site_path}, which holds {figure_sources[site_path]}; rename one")
+        for site_path, demo_path in page_demos(page, data_root, linked_dirs.get(page["id"]), errors):
+            if demo_sources.setdefault(site_path, demo_path) != demo_path:
+                errors.add(page["source"], f"demo {demo_path} would be copied to {site_path}, which holds {demo_sources[site_path]}; rename one")
 
     cited = {ref_id for page in pages for ref_id in page["refs"]}
     for ref in refs:
@@ -623,6 +696,7 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
         "refs": refs,
     })
     graph.figure_sources = figure_sources
+    graph.demo_sources = demo_sources
     return graph, errors
 
 
@@ -644,27 +718,29 @@ class Write:
 
     @staticmethod
     def site(graph: Graph, site_root: Path = SITE):
-        """graph.json, graph.js and the figures (the figures folder is rewritten, so a dropped figure goes)."""
+        """graph.json, graph.js, the figures and the demos (their folders are rewritten, so a dropped file goes)."""
         out = site_root / "data"
         out.mkdir(parents=True, exist_ok=True)
         text = json.dumps(graph, ensure_ascii=False, indent=1)
         (out / "graph.json").write_text(text + "\n", encoding="utf-8")
         (out / "graph.js").write_text(f"window.GRAPH = {text};\n", encoding="utf-8")
-        figures_out = site_root / SITE_FIGURES_DIR
-        shutil.rmtree(figures_out, ignore_errors=True)
-        figures_out.mkdir(parents=True, exist_ok=True)
-        for site_path, figure_path in graph.figure_sources.items():
-            shutil.copyfile(figure_path, site_root / site_path)
+        for folder, sources in ((SITE_FIGURES_DIR, graph.figure_sources), (SITE_DEMOS_DIR, graph.demo_sources)):
+            shutil.rmtree(site_root / folder, ignore_errors=True)
+            (site_root / folder).mkdir(parents=True, exist_ok=True)
+            for site_path, source_path in sources.items():
+                shutil.copyfile(source_path, site_root / site_path)
 
     @staticmethod
     def inlined_graph(site_root: Path) -> str:
-        """site/data/graph.json as a script, each figure file a data URI instead of a path, without the local repo root."""
+        """site/data/graph.json as a script, each figure and demo file a data URI instead of a path, without the local repo root."""
         graph = json.loads((site_root / "data" / "graph.json").read_text(encoding="utf-8"))
         del graph["meta"]["repo_root"]  # a path on this machine, not for the people the bundle goes to
         for page in graph["pages"]:
             for figure in page["figures"].values():
                 for theme in FIGURE_THEMES:
                     figure[theme] = Write.data_uri(site_root / figure[theme], FIGURE_MEDIA_TYPES)
+            for demo in page["demos"].values():
+                demo["src"] = Write.data_uri(site_root / demo["src"], DEMO_MEDIA_TYPES)
         return f"window.GRAPH = {json.dumps(graph, ensure_ascii=False)};"
 
     @staticmethod
@@ -679,7 +755,7 @@ class Write:
 
     @staticmethod
     def bundle(site_root: Path = SITE, dist_root: Path = DIST) -> Path:
-        """index.html with every local script and stylesheet inlined (data, figures and fonts included)."""
+        """index.html with every local script and stylesheet inlined (data, figures, demos and fonts included)."""
         html = (site_root / "index.html").read_text(encoding="utf-8")
 
         def script(match):

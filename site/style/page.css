@@ -1,4 +1,4 @@
-/* ABOUTME: The page as read and presented: one column centred in the reader, its head (title, tagline, as of, numbers), the body's prose, notes and its folds, tables and figures growing out around the column's centre (wider still, a table scrolls in its own box), figures (raster ones on a plate), references, mentioned by, and the index; and the page printed. */
+/* ABOUTME: The page as read and presented: one column centred in the reader, its head (title, tagline, as of, numbers), the body's prose, notes and its folds, tables and figures growing out around the column's centre (wider still, a table scrolls in its own box), figures (raster ones on a plate), demos (their alt text on paper), references, mentioned by, and the index; and the page printed. */
 /* ABOUTME: Entry point: linked by site/index.html after chrome.css; every size here is in em of the page's text size (--text-page times --scale), so `+` and `-` scale the whole page. */
 
 /* The page's box: the reader's width, up to --page-max, centred; a container, so what is inside can size from its width. */
@@ -104,9 +104,13 @@
 /* In the column's flow the figure's top margin is its paragraph's (a flex box keeps its child's margin apart). */
 :is(.page-body, .fold-body) > p:has(> img.figure) { margin-top: 1.2em; }
 :is(.page-body, .fold-body) > p > img.figure { margin-top: 0; }
-/* An italic paragraph right under a figure is its caption. */
-.page-body p:has(> img.figure) { margin-bottom: 0; }
-.page-body p:has(> img.figure) + p:has(> em:only-child) { color: var(--ink-2); font-size: 0.88em; margin-top: 0.4em; }
+/* A demo (an image whose file is .html, markdown.js) fills the column at the height its file declares; on paper,
+   its alt text in its place (print rules below). */
+.page iframe.demo { display: block; box-sizing: content-box; width: calc(100% - 2px); margin: 1.2em 0 0.3em; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; }
+.demo-print { display: none; }
+/* An italic paragraph right under a figure or a demo is its caption. */
+.page-body p:has(> :is(img.figure, iframe.demo)) { margin-bottom: 0; }
+.page-body p:has(> :is(img.figure, iframe.demo)) + p:has(> em:only-child) { color: var(--ink-2); font-size: 0.88em; margin-top: 0.4em; }
 
 /* ==== links, citations, the tail ==== */
 
@@ -166,6 +170,8 @@
   .page::after { content: none; }
   .anchor, .fold > [data-slug]::before, .page details.note > summary::before { display: none; }
   .flash { animation: none; }
+  .page iframe.demo { display: none; }
+  .demo-print { display: block; margin: 1em 0 0.3em; padding: 0.3em 1em; border-left: 3px solid var(--line); color: var(--ink-2); }
   .table-wrap, .page img.figure, .page-body p:has(> img.figure), .number, .math-display, .page pre { break-inside: avoid; }
   .page-body :is(h2, h3, h4, h5, h6), .references h2, .mentioned-by h2 { break-after: avoid; }
 }

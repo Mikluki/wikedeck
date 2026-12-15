@@ -1,4 +1,4 @@
-# ABOUTME: Browser tests of the viewer on the fixture wiki, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages by title or kind, a title first, and headings, Tab between them, Shift-J Shift-K move), links and Back (picked jumps, a citation and gg G are history entries, `[` `]` and picking the shown heading again are not; Back returns to the place, Forward redoes the jump), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl, za on the section being read and again on a folded heading at the top, its target's `#` shown as the reader moves, a click, jumps opening them, `[` `]` past them, unfolded on return), link hints (fd: only links, citations and details folds in view, one label per destination across page and pane, a label follows its link or citation, a note's or Mentioned by's label toggles its fold with no route, two-letter labels, Esc, a letter matching none, a scroll, the mentions pane), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index, `cc` (the file path, absolute or from the repo root, a refused clipboard), printing (folds, notes and Mentioned by open, chrome hidden, light, all restored after; no blank last page in the PDF).
+# ABOUTME: Browser tests of the viewer on the fixture wiki, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages by title or kind, a title first, and headings, Tab between them, Shift-J Shift-K move), links and Back (picked jumps, a citation and gg G are history entries, `[` `]` and picking the shown heading again are not; Back returns to the place, Forward redoes the jump), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, demos (sandboxed at their declared height, a slider inside, told the theme without a reset, printed as their description, inlined in the bundle), the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl, za on the section being read and again on a folded heading at the top, its target's `#` shown as the reader moves, a click, jumps opening them, `[` `]` past them, unfolded on return), link hints (fd: only links, citations and details folds in view, one label per destination across page and pane, a label follows its link or citation, a note's or Mentioned by's label toggles its fold with no route, two-letter labels, Esc, a letter matching none, a scroll, the mentions pane), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index, `cc` (the file path, absolute or from the repo root, a refused clipboard), printing (folds, notes and Mentioned by open, chrome hidden, light, all restored after; no blank last page in the PDF).
 # ABOUTME: Entry point: `PYTHONPATH=tools uv run --with playwright python -m unittest discover -s tests`; skipped when Playwright or its browser is missing.
 import re
 import shutil
@@ -756,6 +756,56 @@ class Viewer(unittest.TestCase):
         self.open("p=berkeley-ref")
         self.assertIn("raster", self.page.get_attribute("img.figure", "class"))
         self.assertNotEqual(self.page.evaluate("getComputedStyle(document.querySelector('img.figure.raster')).backgroundColor"), "rgba(0, 0, 0, 0)")
+
+    # ==== demos ====
+
+    def demo_state(self):
+        """The demo's theme and its slider's shown value, read inside its iframe."""
+        demo = self.page.frame_locator("iframe.demo")
+        return {"theme": demo.locator("html").get_attribute("data-theme"), "shown": demo.locator("#shown").inner_text()}
+
+    def test_demo_runs_sandboxed_at_its_height_and_its_slider_works(self):
+        self.open("p=clock-tree")
+        demo = self.page.locator("iframe.demo")
+        self.assertEqual(demo.get_attribute("sandbox"), "allow-scripts")
+        self.assertEqual(demo.get_attribute("title"), "A slider setting the clock's share of the power")
+        self.assertEqual(self.page.evaluate("document.querySelector('iframe.demo').clientHeight"), 120)
+        sizes = self.page.evaluate("['.page-body p:has(> iframe.demo) + p', '.page-body p:first-child']"
+                                   ".map((selector) => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize))")
+        self.assertLess(sizes[0], sizes[1])  # the italic paragraph under it reads as its caption
+        self.assertFalse(self.page.is_visible(".demo-print"))
+        self.page.frame_locator("iframe.demo").locator("#share").fill("70")
+        self.assertEqual(self.demo_state()["shown"], "70")
+
+    def test_demo_follows_the_theme_and_keeps_its_state(self):
+        self.open("p=clock-tree")
+        start = self.page.evaluate("document.documentElement.dataset.theme")
+        self.assertEqual(self.demo_state(), {"theme": start, "shown": "30"})
+        self.page.frame_locator("iframe.demo").locator("#share").fill("55")
+        self.page.focus("#reader")
+        self.page.keyboard.press("t")
+        theme = self.page.evaluate("document.documentElement.dataset.theme")
+        self.assertNotEqual(theme, start)
+        demo_frame = self.page.locator("iframe.demo").element_handle().content_frame()
+        demo_frame.wait_for_function("(theme) => document.documentElement.dataset.theme === theme", arg=theme, timeout=2000)
+        self.assertEqual(self.demo_state(), {"theme": theme, "shown": "55"})
+        self.open("p=gibbs-sweep")
+        self.open("p=clock-tree")  # a demo loaded after the toggle starts in the new theme
+        self.assertEqual(self.demo_state(), {"theme": theme, "shown": "30"})
+
+    def test_demo_prints_as_its_description(self):
+        self.open("p=clock-tree")
+        self.page.emulate_media(media="print")
+        self.assertFalse(self.page.is_visible("iframe.demo"))
+        self.assertEqual(self.page.inner_text(".demo-print"), "Interactive in the wiki: A slider setting the clock's share of the power")
+        self.page.emulate_media(media="screen")
+        self.assertTrue(self.page.is_visible("iframe.demo"))
+
+    def test_demo_in_the_bundle_is_inlined_and_runs(self):
+        self.open("p=clock-tree", base=self.bundle)
+        self.assertTrue(self.page.get_attribute("iframe.demo", "src").startswith("data:text/html;charset=utf-8;base64,"))
+        self.page.frame_locator("iframe.demo").locator("#share").fill("80")
+        self.assertEqual(self.demo_state()["shown"], "80")
 
     def test_keys_dialog(self):
         self.open()
