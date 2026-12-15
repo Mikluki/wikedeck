@@ -62,12 +62,11 @@ PAGE_ID = re.compile(r"[a-z0-9][a-z0-9_-]*")
 PAGE_KEYS = ("title", "tagline", "as_of", "refs", "numbers")
 REQUIRED_KEYS = ("title", "tagline")
 NUMBER_KEYS = ("value", "unit", "label", "source", "ref", "page")
-# Number sources the build attaches a rule to, and those schema.toml must declare.
-NUMBER_SOURCES_WITH_REF = ("paper", "claimed")
-NUMBER_SOURCE_WITH_PAGE = "projected"
-REQUIRED_SOURCES = ("measured", "projected", "modeled", "paper", "claimed")
 SCHEMA_TABLES = ("meta", "kind", "numbers")
 KIND_KEYS = ("id", "label", "colour", "blurb", "pinned")
+SOURCE_KEYS = ("id", "label", "blurb", "requires")
+# What a number source's `requires` may name: the number key every number of that source carries.
+SOURCE_REQUIRES = {"ref": "\"<key in refs.bib>\"", "page": "\"<id of the page holding its working>\""}
 
 FIGURE_MEDIA_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                       ".webp": "image/webp"}
@@ -308,10 +307,14 @@ def check_schema(schema: dict, where: str, tokens: set[str], errors: Errors) -> 
         if not source.get("id") or not source.get("label") or not source.get("blurb"):
             errors.add(where, f"a [numbers] source needs id, label and blurb: {source}")
             continue
+        for key in source:
+            if key not in SOURCE_KEYS:
+                errors.add(where, f"source {source['id']!r}: unknown key {key!r} (allowed: {listed(SOURCE_KEYS)})")
+        if "requires" in source and source["requires"] not in SOURCE_REQUIRES:
+            errors.add(where, f"source {source['id']!r}: requires = {source['requires']!r}, want one of {listed(SOURCE_REQUIRES)}")
         sources[source["id"]] = source
-    for source_id in REQUIRED_SOURCES:
-        if source_id not in sources:
-            errors.add(where, f"[numbers] sources: {source_id!r} is missing")
+    if not sources:
+        errors.add(where, "no [numbers] source declared")
     return kinds, sources
 
 
@@ -357,10 +360,9 @@ def check_numbers(numbers, sources: dict, where: str, errors: Errors) -> list[di
         for key in number:
             if key not in NUMBER_KEYS:
                 errors.add(where, f"number {shown!r}: unknown key {key!r} (allowed: {listed(NUMBER_KEYS)})")
-        if source in NUMBER_SOURCES_WITH_REF and not number.get("ref"):
-            errors.add(where, f"number {shown!r}: a {source} number needs ref = \"<key in refs.bib>\"")
-        if source == NUMBER_SOURCE_WITH_PAGE and not number.get("page"):
-            errors.add(where, f"number {shown!r}: a projected number needs page = \"<id of the page holding its model>\"")
+        required_key = sources.get(source, {}).get("requires")
+        if required_key in SOURCE_REQUIRES and not number.get(required_key):
+            errors.add(where, f"number {shown!r}: a {source} number needs {required_key} = {SOURCE_REQUIRES[required_key]}")
         for key in ("unit", "label"):
             Notation.plain(str(number.get(key, "")), where, f"number {shown!r} {key}", errors)
         Notation.plain(str(shown), where, "number value", errors)

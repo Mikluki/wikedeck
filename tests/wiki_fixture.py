@@ -39,9 +39,9 @@ question = "Where does this number come from?"
 sources = [
   { id = "measured", label = "measured", blurb = "A run of ours." },
   { id = "modeled", label = "modeled", blurb = "Our calculation." },
-  { id = "projected", label = "projected", blurb = "Our cost model." },
-  { id = "paper", label = "paper", blurb = "A published result." },
-  { id = "claimed", label = "claimed", blurb = "A company's own figure." },
+  { id = "projected", label = "projected", blurb = "Our cost model.", requires = "page" },
+  { id = "paper", label = "paper", blurb = "A published result.", requires = "ref" },
+  { id = "claimed", label = "claimed", blurb = "A company's own figure.", requires = "ref" },
 ]
 '''
 

@@ -187,8 +187,10 @@ class Fails(_Fixture):
         self.assertFails({"pages/concept/thing.md": page_text('title = "T"\ntagline = "T."')}, "kind 'concept'")
         self.assertFails({"schema.toml": build_schema_with('colour = "cat-1"', 'colour = "purple"')},
                          "colour = 'purple' is not a token")
-        self.assertFails({"schema.toml": build_schema_with('  { id = "modeled", label = "modeled", blurb = "Our calculation." },\n', '')},
-                         "'modeled' is missing")
+        self.assertFails({"schema.toml": build_schema_with('blurb = "Our calculation." }', 'blurb = "Our calculation.", requires = "pages" }')},
+                         "source 'modeled': requires = 'pages', want one of ref, page")
+        self.assertFails({"schema.toml": build_schema_with('blurb = "Our calculation." }', 'blurb = "Our calculation.", colour = "cat-1" }')},
+                         "source 'modeled': unknown key 'colour'")
         self.assertFails({"schema.toml": build_schema_with('colour = "cat-other"', 'colour = "cat-other"\npinned = ["gibbs-sweep"]')},
                          "kind 'open' pins 'gibbs-sweep', which is not a page of that kind")
 
