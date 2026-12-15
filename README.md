@@ -167,6 +167,9 @@ Markdown (GitHub-flavoured: tables, lists, code fences, emphasis) after the fron
   - opens on its own in a browser too (it then follows the system's theme), which is the quickest
     way to work on one.
 
+  `data/demos/rooftop-patch.html` is the template to copy: the theme script, both palettes, the
+  declared height, controls that work from the keyboard and a layout that holds from 500 to 1000 px.
+
 ### Linked pages
 
 A research or repro page lives in the repository whose code it describes, beside that code;
