@@ -306,9 +306,15 @@ carries = '\mathbf j(x,y)'          # TeX, no $: what it hands to the next, writ
 diagram = "Full-wave engine"        # a block with blocks may name their diagram
 
   [[blocks.blocks]]
+  label = "Sheet equation"          # the strip's name for it; the diagram draws the equation instead
+  page = "sheet-equation"
+  shows = '(\term{local}{R_s}+\term{operator}{\mathcal Z})\,\term{unknown}{\mathbf j}=\term{drive}{\mathbf E}'
+
+  [[blocks.blocks]]
   label = "Rooftop currents"
   page = "rooftop-basis"
-  row = 'The unknown: how $\mathbf j$ is written'   # consecutive blocks with one caption form a row
+  term = "unknown"                  # its box in that term's colour
+  row = 'The unknown: how $\term{unknown}{\mathbf j}$ is written'   # one caption, one row
 
 [[blocks]]
 label = "Optimizer"
@@ -321,11 +327,19 @@ Write TeX in single quotes (a TOML literal string), so a backslash stays one.
 **Drawing.** A diagram runs left to right. A block's colour is its group's: the term palette
 (`--term-1` to `--term-6`) in the order `[groups]` declares them, six at most; a block in no group is
 neutral ink. A block with a diagram of its own is drawn as a stack of two cards. What a block
-`carries` is written on its outgoing arrow, which grows to hold it; on a returning block, on the arrow
-back to the first. Blocks that name a `row` caption are laid out in rows: the caption over the row,
+`carries` is written on its outgoing arrow at the size of the labels, and the arrow grows to hold it;
+on a returning block, on the arrow back to the first. Blocks that name a `row` caption are laid out in rows: the caption over the row,
 the rows top to bottom, a quiet elbow from the end of each to the start of the next (a list with rows
-has no returning block). A legend line under every diagram names the groups it shows, and "opens a
-diagram" when it holds a stacked block. The strip over a slide lights the current block in its
+has no returning block). A legend line under a diagram names its groups when it shows two or more,
+and "opens a diagram" when it holds a stacked block; otherwise there is none.
+
+**An equation and its answers.** One block of a list may `shows` an equation (display TeX with
+`\term{key}{…}`, no `$$`): its diagram draws that equation, in a wide box across the top, its terms
+coloured as on a term card, in place of the block's label (the strip still uses the label). The other
+blocks then answer it: one naming a `term` takes that term's colour, any other is neutral ink, and a
+row caption may colour a term with `\term{key}{…}` inside `$…$`. Their rows are parallel answers, so
+no arrow joins one row to the next; arrows within a row stay, and the walk keeps the file's order. A
+`term` or caption key the equation does not hold fails the build. The strip over a slide lights the current block in its
 group's colour.
 
 **Walking.** A block with a diagram shows it, then its page's slides, then each of its blocks in
