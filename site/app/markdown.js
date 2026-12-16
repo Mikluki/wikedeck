@@ -19,9 +19,26 @@
 
   // An inline formula that opens with a script (`K$^{-1}$`, `m$^2$`) is the exponent or index of the word right before
   // it; the browser may break a line between text and a formula, so glueScripts wraps the two in one unbreakable span.
+  // A scan, not a regular expression: the bundle's figures are data URIs, runs of a million characters that a
+  // pattern looking back over the word would retry from every position.
   const SCRIPT_FIRST = /^\s*[\^_]/;
-  const SCRIPT_OF_WORD = /([^\s<>;]+)(<math data-script-of-word=""[\s\S]*?<\/math>)/g;
-  const glueScripts = (html) => html.replace(SCRIPT_OF_WORD, '<span class="script-of-word">$1$2</span>');
+  const SCRIPT_MATH = '<math data-script-of-word=""';
+  const WORD_CHARACTER = /[^\s<>;"=]/;
+  const WORD_MAX = 40;
+  function glueScripts(html) {
+    if (!html.includes(SCRIPT_MATH)) return html;
+    let glued = '';
+    let done = 0;
+    for (let mathStart = html.indexOf(SCRIPT_MATH); mathStart >= 0; mathStart = html.indexOf(SCRIPT_MATH, mathStart + 1)) {
+      let wordStart = mathStart;
+      while (wordStart > done && mathStart - wordStart < WORD_MAX && WORD_CHARACTER.test(html[wordStart - 1])) wordStart--;
+      const mathEnd = html.indexOf('</math>', mathStart) + '</math>'.length;
+      if (wordStart === mathStart || mathEnd < mathStart) continue;
+      glued += html.slice(done, wordStart) + '<span class="script-of-word">' + html.slice(wordStart, mathEnd) + '</span>';
+      done = mathEnd;
+    }
+    return glued + html.slice(done);
+  }
 
   // A formula temml cannot read shows as its source, marked .math-error, never dropped.
   function renderMath(token) {

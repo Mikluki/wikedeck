@@ -161,6 +161,14 @@ class Viewer(unittest.TestCase):
         for entry in glued:
             self.assertAlmostEqual(entry["wordTop"], entry["scriptTop"], delta=6, msg=entry)
 
+    def test_gluing_exponents_stays_fast_beside_a_data_uri_sized_word(self):
+        self.open("p=berkeley-ref")
+        result = self.page.evaluate("""() => { const started = performance.now();
+          const html = WIKI.markdown.inline('A'.repeat(2000000) + ' area in m$^2$', null);
+          return { milliseconds: performance.now() - started, glued: html.includes('<span class="script-of-word">m<math') }; }""")
+        self.assertTrue(result["glued"])
+        self.assertLess(result["milliseconds"], 1000)  # the bundle's figures are runs this long
+
     def test_math_links_and_figures_render(self):
         self.open("p=gibbs-sweep")
         self.assertGreaterEqual(self.page.locator(".page-body math").count(), 3)
