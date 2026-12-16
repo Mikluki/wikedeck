@@ -3,6 +3,7 @@
 The story of a 130 GHz graphene thermocouple detector and its solver, for physicists who know electrodynamics, not numerics, and the script of a talk:
 the physics chain from absorption through heat to photocurrent, the full-wave electromagnetic engine block by block and where it meets the quasistatic model of Lukianov 2026, what the adjoint optimizer found, and the limits.
 Start at the story page (`story`, where the wiki opens), then the slide list (`slides`) and the five question pages (`qa-*`).
+To give the talk, press `p` there (or Present): the physics chain, drawn from `data/deck.toml`, is its first screen.
 Open it with `just serve`, or run `just bundle` and open `dist/wiki.html` from disk.
 Everything below documents the tool the wiki is built with.
 
@@ -17,6 +18,7 @@ which. The page is the main thing; the mentions pane sits at the side.
 ```
 data/                     the content; the only thing an author edits
   schema.toml             [meta] title and landing page, the kinds (label, colour) and the number sources
+  deck.toml               the talk's map: a tree of blocks, each a label and a page ("Writing slides")
   refs.bib                paper registry, BibTeX; the entry key is the id a page cites
   pages/<kind>/<id>.md    one page per file; the directory is its kind, the file name its id;
                           or a symlink to another repository's file (pages/research/, pages/repro/; "Linked pages")
@@ -97,7 +99,8 @@ Markdown (GitHub-flavoured: tables, lists, code fences, emphasis) after the fron
 
 - **Headings.** Write them with `#`, from `##` to `######`. The title is the page's only level 1,
   so a `# ` in the body fails the build. Underlined (setext) headings fail too: a line of `=` or
-  `-` right under text; put a blank line above a horizontal rule. A heading holds no `[[link]]`
+  `-` right under text. A line of `---` is a slide marker, never a horizontal rule ("Writing slides").
+  A heading holds no `[[link]]`
   and no `[@cite]`.
 - **Anchors.** Every heading gets an anchor, its slug: the heading's source text with accents
   folded (é to e), any other non-ASCII character dropped, lower-cased, every run of characters
@@ -198,6 +201,94 @@ symlinks assume the repositories sit side by side, and an ising-anneal one point
 the linked file is not on this disk, the build leaves the page out with a note, and a link to it
 is a note too and shows as plain text.
 
+## Writing slides
+
+A page body is its slides, then its reference part. A line of exactly `---` separates two slides; a
+line of exactly `--- reference` ends the slides and starts the reference part. A page with neither
+marker is all reference and has no slides. Front matter is as before.
+
+```
++++
+title = "Rooftop currents on pixels"
+tagline = "…"
++++
+## Every pixel carries an exact charge
+
+![What it shows](demos/rooftop-patch.html)
+
+*One line saying what to click.*
+
+---
+
+## The next claim
+
+![What it shows](figures/rooftop-tent.svg)
+
+--- reference
+
+## One number per edge
+
+The page as it is read: everything the slides leave out.
+```
+
+- **One slide, one screen.** A claim as its heading (`##`), one figure or demo, at most three short
+  lines. The page's title shows over the first slide when it has no heading of its own; no other
+  slide gets one. A slide never scrolls: the figure or demo takes the room the text leaves, scaled
+  to fit, and a demo is laid out at a width it supports, then scaled down as a whole.
+- **Move, don't copy.** What a slide says is not said again in the reference part; reading mode shows
+  the slides first, top to bottom under quiet rules, then the reference part under a "Reference"
+  divider, so the page still reads as one.
+- **Links stay live.** In present mode a link opens the slide holding its heading, else the target's
+  reference part, scrolling inside the canvas; Back, or Esc from a page off the talk, returns.
+- **The markers are exact.** A line that looks like one without being one (`----`, `--- `,
+  `--- References`), an empty slide, a second `--- reference`, a slide after it, or nothing under it
+  fails the build. Markers inside a code fence are text.
+- **Check the fit.** `just slides-fit` presents every slide of the wiki on the 16:9 canvas (1600 ×
+  900 before scaling) and names each page file and slide number whose content is taller or wider than
+  the slide, whose figure or demo would shrink below a third of it, or whose table, formula or code
+  scrolls sideways; `just slides-fit device rooftop-basis` checks those pages only. `just test-all`
+  runs it too.
+
+### The deck
+
+`data/deck.toml` is the talk's map, a tree of blocks; present mode draws each list of blocks as one
+diagram, left to right, and walks the tree depth first. The top names the page the talk starts on and
+its diagram; under it, each block:
+
+```
+page = "story"
+diagram = "Physics chain"
+
+[[blocks]]
+label = "Absorbed power"            # two or three words, never a sentence (at most three)
+page = "quasistatic-model"          # the page the block opens
+diagram = "Electromagnetic engine"  # a block with blocks under it names their diagram
+
+  [[blocks.blocks]]
+  label = "Sheet equation"
+  page = "sheet-equation"
+
+[[blocks]]
+label = "Optimizer"
+page = "adjoint"
+returns = true                      # the last block of a list: drawn under it, closing the loop
+```
+
+The talk's path: a block with blocks shows their diagram, then its page's slides, then each of its
+blocks in turn; a block whose page has no slides yet shows its reference part, a build note until
+the page is converted. A page named twice fails the build; a page not in the deck is off the path,
+reached by links. The page the deck starts on shows every diagram of the deck in reading mode, as its
+first slide.
+
+### Present mode
+
+`p`, or Present on the top line, opens the slide being read, else the talk's first diagram; `p` again
+returns to the page in reading mode at the place presented. → ↓ Space PageDown go forward along the
+talk, ← PageUp Shift-Space back, end to end; on a diagram, forward enters the lit block, and a click
+enters any. Esc and ↑ go up to the enclosing diagram, which lights the block after the one just left;
+visited blocks are dimmed. Inside a block a strip over the slide shows the enclosing diagram with the
+block lit. The URL names the stop: `#p=device&s=2` (a slide's number), `s=diagram`, `s=reference`.
+
 ## Kinds and number sources
 
 `data/schema.toml` declares `[meta] title` (the index's heading, and the top line's there), optional `[meta] landing` (a
@@ -218,7 +309,8 @@ viewer links the DOI, then the arXiv id, then `url`.
 
 ## The viewer
 
-`?` lists the keys. The URL names the page and heading (`#p=berkeley-pass&h=the-single-chip`);
+`?` lists the keys. The URL names the page and heading (`#p=berkeley-pass&h=the-single-chip`), and
+in present mode the slide (`&s=2`);
 text size, theme and the mentions pane's state are kept in localStorage, not in the link.
 
 ## The code
@@ -229,3 +321,5 @@ checks the two match. `tools/build.py` defines graph.json, the viewer's only inp
 
 `just test` runs the build tests and skips the browser tests; `just test-all` runs both with the
 Playwright version its recipe pins, and fails, rather than skips, when the browser suite cannot run.
+Every test builds the fixture (`tests/wiki_fixture.py`) but the fit check (`just slides-fit`), which
+reads data/: it checks the content.
