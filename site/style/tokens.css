@@ -77,13 +77,17 @@
 
   /* The terms of a term card (markdown.js), in the order a card hands them out: each is text, so each holds
      4.5:1 against --bg, --surface and --surface-2 in its theme (a build test checks it); blue comes late, as
-     links are blue. */
-  --term-1: #b4461b;
+     links are blue. Red is reserved for --unknown, so no term is red or orange: the unknown stays the one red on
+     the screen and never reads as a term's colour; the magenta, the hue nearest red, comes last, for a sixth term only. */
+  --term-1: #007480;
   --term-2: #6a3fb5;
   --term-3: #0b7a3e;
   --term-4: #1c5cab;
   --term-5: #8a6100;
   --term-6: #a8326e;
+  /* The unknown (markdown.js \unknown): the quantity a slide solves for, the deck's one red. Text, so 4.5:1 against
+     --bg and --surface (a build test checks it). */
+  --unknown: #b4461b;
 }
 
 /* Dark on screen only: paper prints light. */
@@ -119,11 +123,12 @@
     --danger-bg: #3a2638;
     --measured-ink: #c3e88d;
     --figure-plate: #f4f3ef;
-    --term-1: #ff966c;
+    --term-1: #4fd6be;
     --term-2: #c099ff;
     --term-3: #c3e88d;
     --term-4: #82aaff;
     --term-5: #ffc777;
     --term-6: #fca7ea;
+    --unknown: #ff966c;
   }
 }

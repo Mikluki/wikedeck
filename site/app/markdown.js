@@ -1,4 +1,4 @@
-// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` typeset by KaTeX (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short), a display equation with `\term{key}{…}` and a `{key}` legend under it a term card, each term and its legend row in one colour.
+// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` typeset by KaTeX (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short), a display equation with `\term{key}{…}` and a `{key}` legend under it a term card, each term and its legend row in one colour, and `\unknown{…}` anywhere in math the quantity a slide solves for, in the one red.
 // ABOUTME: Entry points: VIEWER.markdown.render(text, page) for a page body, .inline(text, page) for a one-line field with links, .mathHtml(text) for a plain field (escaped text, its `$…$` as math).
 (function () {
   'use strict';
@@ -66,13 +66,18 @@
   // Each key gets a colour of the palette, tokens.css --term-1 … --term-6: a key pinned in the legend (`{key@3}`) its
   // slot, the others the lowest free slots by order of first appearance in the equation, then the legend's order. A
   // term is drawn as KaTeX's `\htmlClass{term term-<n>}{TeX}`, which page.css colours from the token. KaTeX lets
-  // through no other \htmlClass, nor any other command that needs trust (katexTrust).
+  // through no other \htmlClass, nor any other command that needs trust (katexTrust), but the unknown's below.
   const TERM_COLOURS = 6;
   const TERM_HEAD = /\\term\{([A-Za-z][A-Za-z0-9_-]*)\}/g;
   const TERM_CLASS = /^term term-[1-6]$/;
-  const katexTrust = (context) => context.command === '\\htmlClass' && TERM_CLASS.test(context.class);
+  // The unknown (README, Term cards): `\unknown{TeX}`, the quantity a slide solves for, a macro for
+  // `\htmlClass{unknown}{TeX}`, which page.css colours from tokens.css --unknown, the deck's one red. Its own class
+  // inside a term's, it keeps its red there, while the rest of the term inherits the term's colour.
+  const UNKNOWN_CLASS = 'unknown';
+  const KATEX_MACROS = Object.freeze({ '\\unknown': '\\htmlClass{' + UNKNOWN_CLASS + '}{#1}' });
+  const katexTrust = (context) => context.command === '\\htmlClass' && (TERM_CLASS.test(context.class) || context.class === UNKNOWN_CLASS);
   // LaTeX's own rules, strictly: anything KaTeX would read only by bending them is an error, but for the one HTML
-  // extension a term needs, which katexTrust already narrows.
+  // extension a term and the unknown need, which katexTrust already narrows.
   const katexStrict = (errorCode) => (errorCode === 'htmlExtension' ? 'ignore' : 'error');
   // The colours of the last card rendered in this render() (one slide, or a reference part): key -> its number.
   let cardColours = null;
@@ -161,7 +166,7 @@
     try {
       if (!window.katex) throw new Error('KaTeX is not loaded');
       const tex = colourTerms(token.tex, cardColours);
-      const html = window.katex.renderToString(tex, { displayMode: token.displayMode, throwOnError: true, strict: katexStrict, trust: katexTrust }) + MATH_END;
+      const html = window.katex.renderToString(tex, { displayMode: token.displayMode, throwOnError: true, strict: katexStrict, trust: katexTrust, macros: Object.assign({}, KATEX_MACROS) }) + MATH_END;
       if (token.displayMode) return '<div class="math-display">' + html + '</div>';
       return SCRIPT_FIRST.test(tex) ? html.replace(/^<span class="katex"/, SCRIPT_MATH) : html;
     } catch (error) {

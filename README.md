@@ -287,6 +287,17 @@ The build fails on a legend row with no `\term{key}` above it and no TeX of its 
 no legend row, a `\term` in a display equation with no legend, more than six keys on a card, a legend
 item with no `{key}`, and a `\term` anywhere else.
 
+### The unknown
+
+`\unknown{TeX}` draws the quantity a slide solves for in red: the temperature in the heat equation,
+the absorbed power on an absorption slide; the author picks it, slide by slide. It is a cue for the
+presenter, the same across the deck, and the slide never explains it: no legend row, no line saying
+what the red means. It works wherever the viewer sets math (inline, display, a term card's equation and
+legend, a deck block's `carries` and `shows`), and inside a term:
+`\term{lateral}{-\nabla\cdot(K\nabla \unknown{T})}` draws the term in its colour and only $T$ red, in the
+equation and in its legend row. The red (tokens.css `--unknown`) is reserved: no term's colour is red or
+orange, so the unknown never reads as a term. Keep red out of a figure on a slide that marks one.
+
 ### The deck
 
 `data/deck.toml` is the talk's map, a tree of blocks; present mode draws each list of blocks as one
@@ -307,13 +318,13 @@ diagram = "Full-wave engine"        # a block with blocks may name their diagram
   [[blocks.blocks]]
   label = "Sheet equation"          # the diagram draws the equation instead
   page = "sheet-equation"
-  shows = '(\term{local}{R_s}+\term{operator}{\mathcal Z})\,\term{unknown}{\mathbf j}=\term{drive}{\mathbf E}'
+  shows = '(\term{local}{R_s}+\term{operator}{\mathcal Z})\,\term{current}{\mathbf j}=\term{drive}{\mathbf E}'
 
   [[blocks.blocks]]
   label = "Rooftop currents"
   page = "rooftop-basis"
-  term = "unknown"                  # its box in that term's colour
-  row = 'The unknown: how $\term{unknown}{\mathbf j}$ is written'   # one caption, one row
+  term = "current"                  # its box in that term's colour
+  row = 'The current: how $\term{current}{\mathbf j}$ is written'   # one caption, one row
 
 [[blocks]]
 label = "Optimizer"

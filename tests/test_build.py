@@ -300,6 +300,13 @@ class TermCards(_Fixture):
         _, errors = self.build(self.card_page(CARD.replace("- {source} the absorbed power", "- {source} the absorbed power\n- {depth: 1/k} how deep")))
         self.assertEqual(list(errors), [])
 
+    def test_the_unknown_in_a_term_a_legend_symbol_and_inline_math_passes(self):
+        unknown = (CARD.replace("K\\nabla T})", "K\\nabla \\unknown{T}})").replace("- {sink: ", "- {sink: \\unknown{T}\\,")
+                   + "\nThe source heats $\\unknown{T}$ where $\\unknown{p}>0$.\n")
+        self.assertIn("\\unknown{T}})", unknown)
+        _, errors = self.build(self.card_page(unknown))
+        self.assertEqual(list(errors), [])
+
     def test_card_errors(self):
         self.assertFails(self.card_page(CARD.replace("- {source} the absorbed power", "- {source} the absorbed power\n- {depth} how deep")),
                          "open-question.md:11", "legend row {depth}: no \\term{depth}{…} in the equation above and no symbol of its own")
@@ -336,6 +343,10 @@ class TermCards(_Fixture):
                 for background in ("bg", "surface", "surface-2"):
                     ratio = contrast(tokens[f"term-{index}"], tokens[background])
                     self.assertGreaterEqual(ratio, 4.5, f"{theme} --term-{index} on --{background}: {ratio:.2f}")
+            # the unknown's red is text in math on the slide (--bg) and in a term card (--surface)
+            for background in ("bg", "surface"):
+                ratio = contrast(tokens["unknown"], tokens[background])
+                self.assertGreaterEqual(ratio, 4.5, f"{theme} --unknown on --{background}: {ratio:.2f}")
 
     def test_a_legend_row_may_pin_a_palette_slot(self):
         _, errors = self.build(self.card_page(CARD.replace("- {sink: ", "- {sink@5: ").replace("- {source}", "- {source@1}")))

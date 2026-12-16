@@ -1,4 +1,4 @@
-/* ABOUTME: The page as read and presented: one column centred in the reader, its head (title, tagline, as of, numbers), the body's prose, notes and its folds, tables and figures growing out around the column's centre (wider still, a table scrolls in its own box), figures (raster ones on a plate), demos (their alt text on paper), term cards, references, mentioned by, and the index; and the page printed. */
+/* ABOUTME: The page as read and presented: one column centred in the reader, its head (title, tagline, as of, numbers), the body's prose, notes and its folds, tables and figures growing out around the column's centre (wider still, a table scrolls in its own box), figures (raster ones on a plate), demos (their alt text on paper), term cards and the unknown in red, references, mentioned by, and the index; and the page printed. */
 /* ABOUTME: Entry point: linked by site/index.html after chrome.css; every size here is in em of the page's text size (--text-page times --scale), so `+` and `-` scale the whole page. */
 
 /* The page's box: the reader's width, up to --page-max, centred; a container, so what is inside can size from its width. */
@@ -144,6 +144,9 @@
 .term-4 { color: var(--term-4); }
 .term-5 { color: var(--term-5); }
 .term-6 { color: var(--term-6); }
+/* The unknown (markdown.js \unknown), red wherever math is typeset. Inside a term it is a span of its own, so it keeps
+   its red while the term around it inherits the term's colour; two classes, so it also outranks a term class on one span. */
+.katex .unknown { color: var(--unknown); }
 .term-card {
   width: fit-content; max-width: 100%; margin: 1.2em auto; padding: 0.3em 1.4em 0.8em;
   border: 1px solid var(--line); border-radius: 10px; background: var(--surface);

@@ -356,6 +356,35 @@ class Present(BrowserCase):
         self.assertEqual(colours["legend"], [["weight", colours["palette"][2]], ["field", colours["palette"][0]]])
         self.assertEqual([classes for classes, _ in colours["equation"]], ["term term-3", "term term-1"])
 
+    def test_the_unknown_is_red_inside_its_term_in_the_legend_and_inline_while_the_rest_keeps_the_terms_colour(self):
+        for _ in ("first", "toggled"):
+            for scope, opener in (("#present .slide-body", lambda: self.present("p=term-card&s=4")), ("#page .page-body", lambda: self.open("p=term-card"))):
+                opener()
+                # each term holding the unknown, in the equation and the legend: [its class, the unknown's colours,
+                # the colours of its other glyphs]; and the unknown in the line under the card
+                found = self.page.evaluate("""(scope) => {
+                    const card = Array.from(document.querySelectorAll(scope + ' .term-card')).find((each) => each.querySelector('.unknown'));
+                    const colours = (elements) => Array.from(new Set(elements.map((element) => getComputedStyle(element).color)));
+                    const glyphs = (term) => Array.from(term.querySelectorAll('span')).filter((span) => !span.children.length && span.textContent.trim());
+                    const split = (term) => [Array.from(term.classList).filter((name) => name !== 'enclosing').join(' '),
+                                             colours(glyphs(term).filter((glyph) => glyph.closest('.unknown'))),
+                                             colours(glyphs(term).filter((glyph) => !glyph.closest('.unknown')))];
+                    return { equation: Array.from(card.querySelectorAll('.term-card-equation .term')).filter((term) => term.querySelector('.unknown')).map(split),
+                             legend: Array.from(card.querySelectorAll('.term-card-legend dt .term')).filter((term) => term.querySelector('.unknown')).map(split),
+                             inline: colours(Array.from(card.parentElement.querySelectorAll(':scope > p .unknown')).flatMap(glyphs)),
+                             errors: document.querySelectorAll(scope + ' .math-error').length };
+                }""", scope)
+                red, teal, purple = self.colour_of("unknown"), self.colour_of("term-1"), self.colour_of("term-2")
+                both = [["term term-1", [red], [teal]], ["term term-2", [red], [purple]]]
+                self.assertEqual(found["equation"], both, scope)
+                self.assertEqual(found["legend"], both, scope)
+                self.assertEqual(found["inline"], [red], scope)
+                self.assertEqual(found["errors"], 0, scope)
+                self.assertNotIn(red, [self.colour_of(f"term-{index}") for index in range(1, 7)])
+            theme = self.page.evaluate("document.documentElement.dataset.theme")
+            self.page.keyboard.press("t")
+            self.assertNotEqual(self.page.evaluate("document.documentElement.dataset.theme"), theme)
+
     def test_a_crowded_card_on_a_slide_steps_its_legend_down_until_the_slide_fits(self):
         self.present("p=term-card&s=2")
         layout = self.slide_layout()

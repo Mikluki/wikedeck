@@ -232,7 +232,8 @@ TABLE_SLIDES = ("+++\ntitle = \"Table slides\"\ntagline = \"Tables on slides.\"\
                 "![A sweep](figures/sweep.svg)\n\n- One line under the figure.\n\n--- reference\n\nText.\n")
 
 # A term card on a slide, a closing line reusing one of its colours; a second slide whose card of six long rows must
-# step its legend down to fit; a card pinning one key's colour; a reference part. The example of the syntax.
+# step its legend down to fit; a card pinning one key's colour; a card whose terms and legend rows hold the unknown,
+# and a line with it inline; a reference part. The example of the syntax.
 TERM_CARD = r"""+++
 title = "Term card"
 tagline = "One equation broken down term by term."
@@ -268,6 +269,18 @@ $$\term{weight}{w}+\term{field}{E}$$
 
 - {weight@3} the weight, in the colour it has on its figure
 - {field} the field
+
+---
+
+## The unknown in red
+
+$$-\nabla\cdot(\term{lateral}{K\nabla \unknown{T}})+\term{sink}{\mathcal Y_{\rm sub}\unknown{T}}=\term{source}{p}$$
+
+- {lateral} heat carried sideways along the sheet
+- {sink} heat drained into the substrate
+- {source} the absorbed power
+
+On an absorption slide the unknown is the power, $\unknown{p}$.
 
 --- reference
 
