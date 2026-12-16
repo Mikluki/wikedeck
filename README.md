@@ -253,6 +253,35 @@ The page as it is read: everything the slides leave out.
   of it, or whose table, formula or code scrolls sideways; `just slides-fit device rooftop-basis` checks those pages only. `just test-all`
   runs it too.
 
+### Term cards
+
+An equation broken down term by term, each term and its meaning in one colour. Wrap each term of a
+display equation as `\term{key}{TeX}`, the key a word of your choice; directly under the equation (one
+blank line at most), a list whose every item opens with `{key}` gives that term's meaning:
+
+```
+$$-\nabla\cdot(\term{lateral}{K\nabla T})+\term{sink}{\mathcal Y_{\rm sub}T}=\term{source}{p-\langle p\rangle}$$
+
+- {lateral} heat carried sideways along the sheet
+- {sink: \mathcal Y_{\rm sub}} heat drained into the substrate, per kelvin
+- {source} the absorbed power, its mean removed
+
+The drain $\term{sink}{\mathcal Y_{\rm sub}}$ sets how far the heat spreads.
+```
+
+The viewer draws the two as one card: the equation, each term in its colour, over a legend whose rows
+show the term's TeX, taken from the equation, in the same colour, then its meaning. `{key: TeX}` shows
+that TeX in the row instead (a part of the term, or a symbol the equation does not hold). No colour is
+ever written: keys take the palette (tokens.css `--term-1` to `--term-6`, each 4.5:1 or better on both
+themes' backgrounds) in order of first appearance in the equation, then legend-only keys in list
+order. After a card, inline math on the same slide (or in the same reference part) may colour a term
+again with one of its keys, as the last line above does. A card reads in reading mode, on a slide (its
+legend steps down in size with the slide's tables until the slide fits), in the bundle and on paper.
+
+The build fails on a legend row with no `\term{key}` above it and no TeX of its own, a `\term` with
+no legend row, a `\term` in a display equation with no legend, more than six keys on a card, a legend
+item with no `{key}`, and a `\term` anywhere else.
+
 ### The deck
 
 `data/deck.toml` is the talk's map, a tree of blocks; present mode draws each list of blocks as one
