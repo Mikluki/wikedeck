@@ -285,36 +285,57 @@ item with no `{key}`, and a `\term` anywhere else.
 ### The deck
 
 `data/deck.toml` is the talk's map, a tree of blocks; present mode draws each list of blocks as one
-diagram, left to right, and walks the tree depth first. The top names the page the talk starts on and
-its diagram; under it, each block:
+diagram and walks the tree depth first. The top names the page the talk starts on, its diagram and the
+groups; under it, each block:
 
 ```
 page = "story"
-diagram = "Physics chain"
+diagram = "From light to current"
+
+[groups]                            # key = legend name, in order: the order the colours are handed out
+light = "Electrodynamics"
+design = "Optimization"
 
 [[blocks]]
-label = "Absorbed power"            # two or three words, never a sentence (at most three)
+label = "Sheet current"             # two or three words, never a sentence (at most three)
 page = "quasistatic-model"          # the page the block opens; a block with blocks may have none
-diagram = "Electromagnetic engine"  # a block with blocks under it names their diagram
+group = "light"                     # its colour and legend entry; the blocks under it inherit it
+carries = '\mathbf j(x,y)'          # TeX, no $: what it hands to the next, written on its outgoing arrow
+diagram = "Full-wave engine"        # a block with blocks may name their diagram
 
   [[blocks.blocks]]
-  label = "Sheet equation"
-  page = "sheet-equation"
+  label = "Rooftop currents"
+  page = "rooftop-basis"
+  row = 'The unknown: how $\mathbf j$ is written'   # consecutive blocks with one caption form a row
 
 [[blocks]]
 label = "Optimizer"
-page = "adjoint"
+group = "design"
 returns = true                      # the last block of a list: drawn under it, closing the loop
 ```
 
-The talk's path: a block with blocks shows their diagram, then its page's slides, then each of its
-blocks in turn; a block whose page has no slides yet shows its reference part, a build note until
-the page is converted. A block with blocks may leave out `page`: it is then only their diagram,
-walked as that diagram and then its blocks, and the address names it by its label's slug
-(`#p=electromagnetic-engine&s=diagram`), which may be no page's id; `p` from it returns to the
-deck's first page. A page named twice fails the build; a page not in the deck is off the path,
-reached by links. The page the deck starts on shows every diagram of the deck in reading mode, as its
-first slide.
+Write TeX in single quotes (a TOML literal string), so a backslash stays one.
+
+**Drawing.** A diagram runs left to right. A block's colour is its group's: the term palette
+(`--term-1` to `--term-6`) in the order `[groups]` declares them, six at most; a block in no group is
+neutral ink. A block with a diagram of its own is drawn as a stack of two cards. What a block
+`carries` is written on its outgoing arrow, which grows to hold it; on a returning block, on the arrow
+back to the first. Blocks that name a `row` caption are laid out in rows: the caption over the row,
+the rows top to bottom, a quiet elbow from the end of each to the start of the next (a list with rows
+has no returning block). A legend line under every diagram names the groups it shows, and "opens a
+diagram" when it holds a stacked block. The strip over a slide lights the current block in its
+group's colour.
+
+**Walking.** A block with a diagram shows it, then its page's slides, then each of its blocks in
+turn; a block whose page has no slides yet shows its reference part, a build note until the page is
+converted. A block with blocks and no `diagram` is a plain box: walking into it (or a click) goes to
+its page, else straight to its first block, and its blocks follow in order; the strip over them still
+shows them, and Esc goes up to the nearest diagram above. A block with blocks may leave out `page`:
+the address then names it by its label's slug (`#p=optimizer&s=diagram`), which may be no page's id;
+`p` from its diagram returns to the deck's first page. A page named twice fails the build, as do an
+unknown group, more than six groups, and `carries` written with `$`; a page not in the deck is off
+the path, reached by links. The page the deck starts on shows every diagram of the deck in reading
+mode, as its first slide.
 
 ### Present mode
 
