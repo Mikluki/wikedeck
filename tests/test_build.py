@@ -179,7 +179,7 @@ class Deck(_Fixture):
     def test_the_deck_as_graph_json_carries_it_with_notes_for_pages_without_slides(self):
         graph, errors = self.build({"deck.toml": DECK})
         self.assertEqual(list(errors), [])
-        plain = {"carries": None, "row": None, "diagram": None, "returns": False, "blocks": []}
+        plain = {"carries": None, "row": None, "shows": None, "term": None, "diagram": None, "returns": False, "blocks": []}
         self.assertEqual(graph["deck"], {"id": "first-argument", "page": "first-argument", "diagram": "Fixture chain",
             "groups": [{"key": "bits", "name": "Bits"}, {"key": "time", "name": "Timing"}], "blocks": [
             {**plain, "id": "p-bit-array", "label": "Array", "page": "p-bit-array", "group": "bits", "carries": "s_i"},
@@ -206,6 +206,19 @@ class Deck(_Fixture):
         self.assertEqual(list(errors), [])
         sweep = graph["deck"]["blocks"][1]
         self.assertEqual((sweep["diagram"], sweep["blocks"][0]["row"], sweep["blocks"][0]["group"]), (None, "The $h_i$ in time", "bits"))
+
+    def test_a_block_may_show_an_equation_whose_terms_its_siblings_and_their_captions_take(self):
+        shows = ("  [[blocks.blocks]]\n  label = \"Rule\"\n  page = \"berkeley-ref\"\n  shows = '\\term{field}{h_i}=\\term{weight}{J}s'\n\n"
+                 "  [[blocks.blocks]]\n  label = \"Clock\"\n  page = \"clock-tree\"\n  term = \"field\"\n  row = 'How $\\term{weight}{J}$ is kept'\n")
+        deck = DECK.replace('  [[blocks.blocks]]\n  label = "Clock"\n  page = "clock-tree"\n', shows)
+        graph, errors = self.build({"deck.toml": deck})
+        self.assertEqual(list(errors), [])
+        rule, clock = graph["deck"]["blocks"][1]["blocks"]
+        self.assertEqual((rule["shows"], clock["term"], clock["row"]), ("\\term{field}{h_i}=\\term{weight}{J}s", "field", "How $\\term{weight}{J}$ is kept"))
+        self.assertFails({"deck.toml": deck.replace('term = "field"', 'term = "noise"')},
+                         "block 'Clock': term 'noise' is no \\term of an equation a block of its list shows (field, weight)")
+        self.assertFails({"deck.toml": deck.replace("is kept'", "is kept'\n  shows = 'x'")}, "a block that shows an equation spans its diagram; drop its row")
+        self.assertFails({"deck.toml": deck.replace("shows = '\\term", "shows = '$\\term")}, "shows is TeX already")
 
     def test_a_missing_page_is_a_note(self):
         graph, errors = self.build({"deck.toml": DECK.replace('page = "clock-tree"', 'page = "clock-face"')})

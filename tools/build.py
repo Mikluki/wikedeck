@@ -834,10 +834,12 @@ def page_demos(page: dict, data_root: Path, linked_dir: Path | None, errors: Err
 # (TeX for what the block hands to the next, drawn on its outgoing arrow), `row` (a caption: consecutive blocks with
 # one caption form one row of their diagram), `blocks` of its own (drawn as their `diagram` when it names one;
 # without, the block is a plain box and its blocks are walked in order), or `returns` on the last block of a list.
-# A block with blocks may name no page.
+# A block with blocks may name no page. A block may `shows` an equation (display TeX with `\term{key}{…}`): drawn
+# across the top of its diagram in place of its label; its siblings may take a `term`'s colour, and their row
+# captions may colour its terms with `\term`.
 DECK_FILE = "deck.toml"
 DECK_ROOT_KEYS = ("page", "diagram", "groups", "blocks")
-DECK_BLOCK_KEYS = ("label", "page", "group", "carries", "row", "diagram", "blocks", "returns")
+DECK_BLOCK_KEYS = ("label", "page", "group", "carries", "row", "shows", "term", "diagram", "blocks", "returns")
 DECK_LABEL_MAX_WORDS = 3
 # The group colours are the term palette, --term-1 … --term-6, in the order the groups are declared.
 DECK_GROUPS_MAX = TERM_COLOURS
@@ -915,7 +917,7 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
                 errors.add(where, f"{block_at}: group = {block['group']!r} is not a key of [groups] ({listed(groups)})")
                 group = inherited
             texts = {}
-            for key in ("carries", "row"):
+            for key in ("carries", "row", "shows"):
                 if key in block and (not isinstance(block[key], str) or not block[key].strip() or "\n" in block[key]):
                     errors.add(where, f"{block_at}: {key} is one line of text")
                 elif key in block:
@@ -923,7 +925,17 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
             if "carries" in texts and "$" in texts["carries"]:
                 errors.add(where, f"{block_at}: carries is TeX already; write it without $: carries = '\\sigma(x,y)'")
             if "row" in texts:
-                Notation.plain(texts["row"], where, f"{block_at}: row", errors)
+                Notation.plain(TERM_HEAD.sub("{", texts["row"]), where, f"{block_at}: row", errors)
+            if "shows" in texts:
+                if "$" in texts["shows"]:
+                    errors.add(where, f"{block_at}: shows is TeX already; write it without $$")
+                TermCards.term_keys(texts["shows"], f"{where}: {block_at}: shows", errors)
+                if "row" in texts:
+                    errors.add(where, f"{block_at}: a block that shows an equation spans its diagram; drop its row")
+            term = block.get("term")
+            if "term" in block and (not isinstance(term, str) or not TERM_KEY.fullmatch(term)):
+                errors.add(where, f"{block_at}: term = {term!r} is not a key (a word)")
+                term = None
             returns = block.get("returns", False)
             if not isinstance(returns, bool):
                 errors.add(where, f"{block_at}: returns = {returns!r} must be true or false")
@@ -941,11 +953,21 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
             if "blocks" in block and not children and isinstance(block["blocks"], list):
                 errors.add(where, f"{block_at}: blocks is empty")
             kept.append({"id": block_id, "label": label.strip(), "page": page_id, "group": group,
-                         "carries": texts.get("carries"), "row": texts.get("row"),
+                         "carries": texts.get("carries"), "row": texts.get("row"), "shows": texts.get("shows"), "term": term,
                          "diagram": diagram.strip() if children and isinstance(diagram, str) else None,
                          "returns": returns, "blocks": children})
         if any(block["row"] for block in kept) and any(block["returns"] for block in kept):
             errors.add(where, f"{at}: a list with rows has no returning block; drop one or the other")
+        showing = [block for block in kept if block["shows"]]
+        if len(showing) > 1:
+            errors.add(where, f"{at}: one block of a list may show an equation; {listed(block['label'] for block in showing)} do")
+        shown_keys = set(TermCards.term_keys(showing[0]["shows"], where, Errors())) if showing else set()
+        for block in kept:
+            used = ([block["term"]] if block["term"] else []) + [head.group(1) for head in TERM_HEAD.finditer(block["row"] or "")]
+            for key in used:
+                if key not in shown_keys:
+                    errors.add(where, f"block {block['label']!r}: term {key!r} is no \\term of an equation a block of its list shows"
+                                      + (f" ({listed(sorted(shown_keys))})" if shown_keys else ""))
         return kept
 
     for key in deck:
