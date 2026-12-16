@@ -101,6 +101,17 @@
     ]));
   }
 
+  // The body as read: the slides top to bottom, each after the first under a quiet rule that names
+  // its number (data-slide), then, under a "Reference" divider, the reference part. A page with no
+  // slides is its reference part alone, with no divider.
+  function pageBody(shown) {
+    const parts = shown.slides.map((slideSource, index) =>
+      (index ? '<hr class="slide-break" data-slide="' + (index + 1) + '">' : '') + markdown.render(slideSource, shown));
+    if (shown.slides.length && shown.reference) parts.push('<div class="reference-break" role="separator">Reference</div>');
+    parts.push(markdown.render(shown.reference, shown));
+    return el('div', { class: 'page-body', html: parts.join('') });
+  }
+
   function pageView(shown) {
     return [
       el('header', { class: 'page-head' }, [
@@ -109,7 +120,7 @@
         shown.as_of ? el('p', { class: 'as-of', text: 'as of ' + shown.as_of }) : null,
         numberTiles(shown)
       ]),
-      foldSections(el('div', { class: 'page-body', html: markdown.render(shown.body, shown) })),
+      foldSections(pageBody(shown)),
       referenceList(shown),
       mentionedBySection(shown),
       el('footer', { class: 'page-source', text: shown.source })
@@ -123,13 +134,16 @@
   // nested in it). A heading with nothing under it gets no .fold-body, so it never folds. Whether
   // a section is folded is one fact, its .fold-body's `hidden`; page.css draws the marker from it,
   // and find-in-page, which removes `hidden="until-found"` itself, opens a fold with no help.
+  // A slide's rule and the Reference divider close every section: no fold reaches past them.
+  // Every child is moved to the end in turn, so the body keeps its order.
   function foldSections(pageBody) {
     const openSections = []; // { headingLevel, foldBody }, outermost first
     for (const child of Array.from(pageBody.children)) {
       const headingLevel = /^H[1-6]$/.test(child.tagName) && child.dataset.slug !== undefined ? Number(child.tagName[1]) : 0;
+      if (child.matches('.slide-break, .reference-break')) openSections.length = 0;
       const innermost = openSections[openSections.length - 1];
       if (!headingLevel) {
-        if (innermost) innermost.foldBody.appendChild(child);
+        (innermost ? innermost.foldBody : pageBody).appendChild(child);
         continue;
       }
       while (openSections.length && openSections[openSections.length - 1].headingLevel >= headingLevel) openSections.pop();

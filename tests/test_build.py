@@ -65,10 +65,16 @@ class Derives(_Fixture):
 
     def test_headings_in_order_with_slugs_and_none_from_code(self):
         self.assertEqual(self.pages["gibbs-sweep"]["headings"], [
-            {"level": 2, "text": "Cost", "slug": "cost"},
-            {"level": 2, "text": "Open points", "slug": "open-points"},
-            {"level": 3, "text": "A deeper heading: µ-bits & code", "slug": "a-deeper-heading-bits-code"},
+            {"level": 2, "text": "Cost", "slug": "cost", "slide": None},
+            {"level": 2, "text": "Open points", "slug": "open-points", "slide": None},
+            {"level": 3, "text": "A deeper heading: µ-bits & code", "slug": "a-deeper-heading-bits-code", "slide": None},
         ])
+
+    def test_a_page_with_no_marker_is_all_reference(self):
+        page = self.pages["gibbs-sweep"]
+        self.assertEqual(page["slides"], [])
+        self.assertTrue(page["reference"].startswith("One sweep of $N$ updates"))
+        self.assertNotIn("body", page)
 
     def test_slug_rule(self):
         self.assertEqual(build.slug("Where one neuron pays"), "where-one-neuron-pays")
@@ -97,6 +103,70 @@ class Derives(_Fixture):
         self.assertEqual(self.pages["clock-tree"]["demos"], {"demos/share.html": {"src": "data/demos/share.html", "height": 120}})
         self.assertEqual(self.pages["clock-tree"]["figures"], {})
         self.assertEqual(self.pages["gibbs-sweep"]["demos"], {})
+
+
+SLIDES_BODY = """The array, slide one.
+
+---
+
+## Area
+
+Most area is the sum.
+
+---
+## Power, a slide right under its marker
+
+![A sweep](figures/sweep.svg)
+
+--- reference
+
+## Wide table
+
+Text.
+
+```
+---
+--- reference
+```
+"""
+
+
+class SlidesAndReference(_Fixture):
+    """A body cut by `---` into slides and by `--- reference` into the reference part."""
+
+    def test_slides_then_reference_with_each_heading_on_its_slide(self):
+        graph, errors = self.build({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', SLIDES_BODY)})
+        self.assertEqual(list(errors), [])
+        page = next(page for page in graph["pages"] if page["id"] == "open-question")
+        self.assertEqual(page["slides"], ["The array, slide one.", "## Area\n\nMost area is the sum.",
+                                          "## Power, a slide right under its marker\n\n![A sweep](figures/sweep.svg)"])
+        self.assertTrue(page["reference"].startswith("## Wide table\n\nText."))
+        self.assertIn("---\n--- reference\n```", page["reference"])  # markers in a code fence are text
+        self.assertEqual([(heading["slug"], heading["slide"]) for heading in page["headings"]],
+                         [("area", 2), ("power-a-slide-right-under-its-marker", 3), ("wide-table", None)])
+        self.assertIn("figures/sweep.svg", page["figures"])
+
+    def test_slides_without_a_reference_part(self):
+        graph, errors = self.build({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "One.\n---\nTwo.\n")})
+        self.assertEqual(list(errors), [])
+        page = next(page for page in graph["pages"] if page["id"] == "open-question")
+        self.assertEqual((page["slides"], page["reference"]), (["One.", "Two."], ""))
+
+    def test_marker_errors(self):
+        def body(text):
+            return {"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', text)}
+        for typo in ("----", "--- ", " ---", "--- References", "---reference", "--- Reference"):
+            self.assertFails(body(f"One.\n\n{typo}\n\nTwo.\n"), "open-question.md:7", f"{typo!r} looks like a slide marker")
+        self.assertFails(body("One.\n--- reference\nRef.\n--- reference\nMore.\n"), "open-question.md:8",
+                         "--- reference after the --- reference on line 6")
+        self.assertFails(body("One.\n--- reference\nRef.\n---\nMore.\n"), "--- after the --- reference")
+        self.assertFails(body("One.\n---\n\n---\nTwo.\n"), "slide 2 is empty")
+        self.assertFails(body("---\nOne.\n"), "slide 1 is empty: two markers")
+        self.assertFails(body("One.\n---\n"), "slide 2 is empty")
+        self.assertFails(body("--- reference\nAll reference.\n"), "slide 1 is empty; a page with no slides needs no marker")
+        self.assertFails(body("One.\n--- reference\n\n"), "nothing after --- reference")
+        _, errors = self.build(body("| a | b |\n---|---\n| 1 | 2 |\n"))  # a table's delimiter row is no marker
+        self.assertEqual(list(errors), [])
 
 
 class Fails(_Fixture):

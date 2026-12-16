@@ -32,6 +32,15 @@
 .note-body { color: var(--ink-2); font-size: 0.95em; }
 .note-body > :first-child { margin-top: 0.3em; }
 .page hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+/* Between two slides a quiet rule (page.js); the slide's own heading under it drops its rule, so one line shows. */
+.page-body .slide-break { margin: 2.2em 0 1.4em; }
+.page-body .slide-break + .fold > h2 { margin-top: 0; padding-top: 0; border-top: 0; }
+/* The reference part under its divider: the slides' end, quiet as the References heading. */
+.reference-break {
+  margin: 3em 0 1em; padding-top: 0.6em; border-top: 1px solid var(--line);
+  font-size: 0.85em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3);
+}
+.page-body .reference-break + .fold > h2 { margin-top: 0.4em; padding-top: 0; border-top: 0; }
 .math-display { overflow-x: auto; margin: 0.8em 0; }
 .math-error { color: var(--danger); }
 /* Chromium lays a square root out about 0.3 em wider than its bar, which reads as a stray space after it (√12 ) =). */

@@ -170,12 +170,14 @@ def without_code(body: str) -> str:
     return CODE_SPAN.sub(lambda span: " " * len(span.group(0)), "\n".join(lines))
 
 
-def headings(body: str, where: str, first_line: int, errors: Errors) -> list[dict]:
-    """Every heading of the body, in order: {level, text, slug}. A body holds `## ` to `###### `
+def headings(body: str, where: str, first_line: int, errors: Errors, slide_of_line: dict[int, int] | None = None) -> list[dict]:
+    """Every heading of the body, in order: {level, text, slug, slide}. A body holds `## ` to `###### `
     only (the title is the page's one level 1), written with #; links and citations stay out.
-    `first_line` is the file's line number of the body's first line, for the messages."""
+    `first_line` is the file's line number of the body's first line, for the messages; `slide_of_line`
+    (Slides) gives each heading the slide it is on, `slide` None in the reference part."""
     found, previous = [], ""
     for number, line, in_fence in prose_lines(body):
+        slide_number = (slide_of_line or {}).get(number)
         number += first_line - 1
         at = f"{where}:{number}"
         if in_fence:
@@ -191,7 +193,7 @@ def headings(body: str, where: str, first_line: int, errors: Errors) -> list[dic
             elif not slug(text):
                 errors.add(at, f"heading {text!r} has no letter or digit to make its anchor from")
             else:
-                found.append({"level": level, "text": heading_label(text), "slug": slug(text), "_line": number})
+                found.append({"level": level, "text": heading_label(text), "slug": slug(text), "slide": slide_number, "_line": number})
         elif (SETEXT_UNDERLINE.match(line) and previous.strip() and not LIST_ITEM.match(previous)
               and "|" not in previous and not ATX_HEADING.match(previous)):
             errors.add(at, "a line of = or - right under text makes a heading the build cannot anchor; "
@@ -207,6 +209,70 @@ def headings(body: str, where: str, first_line: int, errors: Errors) -> list[dic
     for heading in found:
         del heading["_line"]
     return found
+
+
+# ==== slides ====
+
+# A page body is its slides, then its reference part: a line of exactly SLIDE_BREAK separates two slides, a line of
+# exactly REFERENCE_BREAK ends the slides and starts the reference part. A body with neither is all reference.
+SLIDE_BREAK = "---"
+REFERENCE_BREAK = "--- reference"
+# A line that looks like either marker without being one (`----`, `--- `, ` ---`, `--- References`); an error, so a
+# typo never passes as a horizontal rule. A table's delimiter row holds a `|` and is not matched.
+BREAK_LIKE = re.compile(r"^\s*-{3,}[ \t]*(?:[A-Za-z].*)?$")
+
+
+class Slides:
+    """A body cut at its markers: the slides (Markdown each), the reference part, and the slide each body line is on."""
+
+    def __init__(self, body: str, where: str, first_line: int, errors: Errors):
+        self.slides: list[str] = []
+        self.reference = body
+        # Body line number (1 = the body's first line) -> the slide it is on (1 = the first), absent in the reference part.
+        self.slide_of_line: dict[int, int] = {}
+        # The body with each marker line blanked, so a heading check reads no `---` as a setext underline.
+        self.unmarked = body
+        lines = body.split("\n")
+        breaks = [(number, line) for number, line, in_fence in prose_lines(body) if not in_fence and BREAK_LIKE.match(line)]
+        for number, line in breaks:
+            if line not in (SLIDE_BREAK, REFERENCE_BREAK):
+                errors.add(f"{where}:{number + first_line - 1}",
+                           f"{line!r} looks like a slide marker: a line of exactly {SLIDE_BREAK} separates two slides, "
+                           f"exactly {REFERENCE_BREAK} starts the reference part")
+        breaks = [(number, line) for number, line in breaks if line in (SLIDE_BREAK, REFERENCE_BREAK)]
+        if not breaks:
+            return
+        reference_at = None
+        slide_starts = [1]  # body line numbers each slide starts on
+        for number, line in breaks:
+            at = f"{where}:{number + first_line - 1}"
+            if reference_at is not None:
+                errors.add(at, f"{line} after the {REFERENCE_BREAK} on line {reference_at + first_line - 1}: slides come first, "
+                               "then one reference part")
+                continue
+            if line == REFERENCE_BREAK:
+                reference_at = number
+            slide_starts.append(number + 1)
+        slide_ends = [start - 1 for start in slide_starts[1:]]  # the marker line closing each slide
+        if reference_at is None:
+            slide_ends.append(len(lines) + 1)
+        for index, (start, end) in enumerate(zip(slide_starts, slide_ends)):
+            text = "\n".join(lines[start - 1:end - 1]).strip("\n")
+            if not text.strip():
+                closing = end + first_line - 1
+                errors.add(f"{where}:{min(closing, len(lines) + first_line - 1)}",
+                           f"slide {index + 1} is empty; a page with no slides needs no marker"
+                           if index == 0 and end == reference_at else f"slide {index + 1} is empty: two markers with nothing between, "
+                           "or a marker at the start or end of the body")
+            self.slides.append(text)
+            for number in range(start, end):
+                self.slide_of_line[number] = index + 1
+        self.reference = "\n".join(lines[reference_at:]).strip("\n") if reference_at is not None else ""
+        if reference_at is not None and not self.reference.strip():
+            errors.add(f"{where}:{reference_at + first_line - 1}", f"nothing after {REFERENCE_BREAK}; drop the marker, "
+                                                                     "or put the reference part under it")
+        marker_lines = {number for number, _ in breaks}
+        self.unmarked = "\n".join("" if number in marker_lines else line for number, line in enumerate(lines, 1))
 
 
 def check_notes(body: str, where: str, first_line: int, errors: Errors):
@@ -415,7 +481,8 @@ def compile_page(raw: dict, kinds: dict, sources: dict, errors: Errors) -> dict:
         errors.add(where, "refs must be a list of refs.bib keys")
         refs = []
     Notation.markdown(raw["body"], where, "body", errors)
-    check_notes(raw["body"], where, raw["body_line"], errors)
+    cut = Slides(raw["body"], where, raw["body_line"], errors)
+    check_notes(cut.unmarked, where, raw["body_line"], errors)
     return {
         "id": raw["id"],
         "kind": raw["kind"],
@@ -424,8 +491,10 @@ def compile_page(raw: dict, kinds: dict, sources: dict, errors: Errors) -> dict:
         "as_of": as_of.isoformat() if as_of else None,
         "numbers": check_numbers(front.get("numbers", []), sources, where, errors),
         "refs": list(dict.fromkeys(refs)),
-        "body": raw["body"].strip("\n"),
-        "headings": headings(raw["body"], where, raw["body_line"], errors),
+        "body": raw["body"],  # the build's own: build() drops it, the viewer reads `slides` and `reference`
+        "slides": cut.slides,
+        "reference": cut.reference.strip("\n"),
+        "headings": headings(cut.unmarked, where, raw["body_line"], errors, cut.slide_of_line),
         "figures": {},
         "demos": {},
         "source": where,
@@ -686,6 +755,8 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
             if demo_sources.setdefault(site_path, demo_path) != demo_path:
                 errors.add(page["source"], f"demo {demo_path} would be copied to {site_path}, which holds {demo_sources[site_path]}; rename one")
 
+    for page in pages:
+        del page["body"]
     cited = {ref_id for page in pages for ref_id in page["refs"]}
     for ref in refs:
         ref["cited_by"] = [page["id"] for page in pages if ref["id"] in page["refs"]]

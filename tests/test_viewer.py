@@ -1,79 +1,14 @@
 # ABOUTME: Browser tests of the viewer on the fixture wiki, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages by title or kind, a title first, and headings, Tab between them, Shift-J Shift-K move), links and Back (picked jumps, a citation and gg G are history entries, `[` `]` and picking the shown heading again are not; Back returns to the place, Forward redoes the jump), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, demos (sandboxed at their declared height, a slider inside, told the theme without a reset, printed as their description, inlined in the bundle), the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl, za on the section being read and again on a folded heading at the top, its target's `#` shown as the reader moves, a click, jumps opening them, `[` `]` past them, unfolded on return), link hints (fd: only links, citations and details folds in view, one label per destination across page and pane, a label follows its link or citation, a note's or Mentioned by's label toggles its fold with no route, two-letter labels, Esc, a letter matching none, a scroll, the mentions pane), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index, `cc` (the file path, absolute or from the repo root, a refused clipboard), printing (folds, notes and Mentioned by open, chrome hidden, light, all restored after; no blank last page in the PDF).
 # ABOUTME: Entry point: `just test-all` (Playwright pinned, WIKI_BROWSER_TESTS=required: a missing Playwright or browser is an error); under plain `just test` the suite skips.
-import os
 import re
-import shutil
-import tempfile
 import unittest
 import zlib
-from pathlib import Path
 
-import build
-from wiki_fixture import write_data
-
-try:
-    from playwright.sync_api import Error as PlaywrightError
-    from playwright.sync_api import sync_playwright
-except ImportError:
-    sync_playwright = None
-
-_INSTALL = "uv run --with playwright==<the justfile's pin> playwright install chromium-headless-shell"
-# Set by `just test-all`: the suite must run, so a missing Playwright or browser fails it instead of skipping it.
-_REQUIRED = os.environ.get("WIKI_BROWSER_TESTS") == "required"
-_SITE_PARTS = ("index.html", "style", "app", "vendor")
+from browser_case import BrowserCase
 
 
-@unittest.skipIf(sync_playwright is None and not _REQUIRED, f"Playwright is not installed; run `just test-all` ({_INSTALL})")
-class Viewer(unittest.TestCase):
-    """Builds the fixture into a copy of site/ (and the bundle) once, then opens pages in one headless browser."""
-
-    @classmethod
-    def setUpClass(cls):
-        if sync_playwright is None:
-            raise RuntimeError(f"WIKI_BROWSER_TESTS=required but Playwright is not installed ({_INSTALL})")
-        cls.folder = tempfile.TemporaryDirectory()
-        root = Path(cls.folder.name)
-        cls.graph, errors = build.build(write_data(root))
-        assert not errors, list(errors)
-        cls.site = root / "site"
-        cls.site.mkdir()
-        for part in _SITE_PARTS:
-            source = build.SITE / part
-            (shutil.copytree if source.is_dir() else shutil.copyfile)(source, cls.site / part)
-        build.Write.site(cls.graph, cls.site)
-        cls.bundle = build.Write.bundle(cls.site, root / "dist")
-        cls.playwright = sync_playwright().start()
-        try:
-            cls.browser = cls.playwright.chromium.launch()
-        except PlaywrightError as error:
-            cls.playwright.stop()
-            cls.folder.cleanup()
-            problem = f"no browser for this Playwright ({_INSTALL}): {str(error).splitlines()[0]}"
-            if _REQUIRED:
-                raise RuntimeError("WIKI_BROWSER_TESTS=required but " + problem) from error
-            raise unittest.SkipTest(problem)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.browser.close()
-        cls.playwright.stop()
-        cls.folder.cleanup()
-
-    def setUp(self):
-        self.context = self.browser.new_context(viewport={"width": 1600, "height": 900})
-        self.page = self.context.new_page()
-        self.problems = []
-        self.page.on("pageerror", lambda error: self.problems.append(str(error)))
-        self.page.on("console", lambda message: message.type == "error" and self.problems.append(message.text))
-
-    def tearDown(self):
-        self.context.close()
-        self.assertEqual(self.problems, [])
-
-    def open(self, hash_text="", base=None):
-        self.page.goto((base or (self.site / "index.html")).as_uri() + ("#" + hash_text if hash_text else ""))
-        self.page.wait_for_selector("#page > *")
-        self.page.wait_for_timeout(150)
+class Viewer(BrowserCase):
+    """The fixture wiki, opened from disk and as the bundle."""
 
     def heading_offset(self, slug):
         """A heading's top relative to the reader's top, in px."""
