@@ -125,7 +125,8 @@ msqrt { margin-inline-end: -0.3em; }
 
 /* ==== links, citations, the tail ==== */
 
-.page-link { text-decoration: underline; text-decoration-color: var(--kind, var(--accent)); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.page-link { text-decoration: none; }
+.page-link:hover { text-decoration: underline; text-decoration-color: var(--kind, var(--accent)); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .cite {
   border: 0; background: var(--accent-soft); color: var(--accent-ink); border-radius: 4px; padding: 0 0.2em;
   font-size: 0.9em; line-height: 1.3; white-space: nowrap;
