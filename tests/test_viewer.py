@@ -169,6 +169,34 @@ class Viewer(unittest.TestCase):
         self.assertTrue(result["glued"])
         self.assertLess(result["milliseconds"], 1000)  # the bundle's figures are runs this long
 
+    def test_punctuation_stays_on_the_line_of_the_formula_before_it(self):
+        self.open("p=gibbs-sweep")
+        tops = self.page.evaluate("""() => { const paragraph = document.createElement('p');
+          paragraph.innerHTML = WIKI.markdown.inline('$R$, then more words', null);
+          document.querySelector('.page-body').append(paragraph);
+          const formula = paragraph.querySelector('math');
+          paragraph.style.width = (formula.getBoundingClientRect().width + 1) + 'px';
+          const comma = document.createRange();
+          comma.setStart(formula.nextSibling, formula.nextSibling.textContent.indexOf(','));
+          comma.setEnd(formula.nextSibling, formula.nextSibling.textContent.indexOf(',') + 1);
+          return { formulaTop: Math.round(formula.getBoundingClientRect().top), commaTop: Math.round(comma.getBoundingClientRect().top),
+                   commaText: comma.toString() }; }""")
+        self.assertEqual(tops["commaText"], ",")
+        self.assertAlmostEqual(tops["formulaTop"], tops["commaTop"], delta=6, msg=tops)
+
+    def test_a_square_root_leaves_no_gap_after_its_bar(self):
+        self.open("p=gibbs-sweep")
+        gap_in_em = self.page.evaluate("""() => { const paragraph = document.createElement('p');
+          paragraph.innerHTML = WIKI.markdown.inline('root $\\\\sqrt{12}$) after', null);
+          document.querySelector('.page-body').append(paragraph);
+          const formula = paragraph.querySelector('math');
+          const radicand = formula.querySelector('msqrt').firstElementChild.getBoundingClientRect();
+          const bracket = document.createRange();
+          bracket.setStart(formula.nextSibling, formula.nextSibling.textContent.indexOf(')'));
+          bracket.setEnd(formula.nextSibling, formula.nextSibling.textContent.indexOf(')') + 1);
+          return (bracket.getBoundingClientRect().left - radicand.right) / parseFloat(getComputedStyle(formula).fontSize); }""")
+        self.assertLess(gap_in_em, 0.15)
+
     def test_math_links_and_figures_render(self):
         self.open("p=gibbs-sweep")
         self.assertGreaterEqual(self.page.locator(".page-body math").count(), 3)

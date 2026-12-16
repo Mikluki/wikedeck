@@ -136,7 +136,7 @@ Markdown (GitHub-flavoured: tables, lists, code fences, emphasis) after the fron
   A `$` that opens no formula, a `^` or a subscript `_` (`J_ij`) outside math, a Unicode
   superscript or subscript (`n²`, `J₁₂`) outside math, or an `x` between numbers (`2 x 2`)
   outside math and code fails the build; put a `snake_case` name in a code span. A formula that opens
-  with a script, `K$^{-1}$`, never wraps away from the word right before it.
+  with a script, `K$^{-1}$`, never wraps away from the word right before it. A comma, stop or bracket right after a formula never wraps away from it.
 - **Notes.** An aside the reader can fold: a blockquote whose first line opens with `[!NOTE]`
   and holds its one-line summary (required), always visible; the `>` lines under it are the
   body, which may hold prose, a figure, a table or display math.

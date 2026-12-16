@@ -1,4 +1,4 @@
-// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` MathML via temml (a formula opening with a script glued to the word before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short).
+// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` MathML via temml (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short).
 // ABOUTME: Entry points: WIKI.markdown.render(text, page) for a page body, .inline(text, page) for a one-line field with links, .mathHtml(text) for a plain field (escaped text, its `$…$` as math).
 (function () {
   'use strict';
@@ -40,6 +40,24 @@
     return glued + html.slice(done);
   }
 
+  // The browser may also break a line between a formula and the comma, stop or bracket right after it, which then opens
+  // the next line (a word joiner does not stop it); gluePunctuation wraps the formula, or its glued word, and the mark in
+  // one unbreakable span. The pattern opens with a literal, so it stays linear on the bundle's data URIs.
+  const PUNCTUATION_AFTER_MATH = /<\/math>(<\/span>)?[,.;:!?)\]]/g;
+  function gluePunctuation(html) {
+    if (!html.includes('</math>')) return html;
+    let glued = '';
+    let done = 0;
+    for (const found of html.matchAll(PUNCTUATION_AFTER_MATH)) {
+      const end = found.index + found[0].length;
+      const start = found[1] ? html.lastIndexOf('<span class="script-of-word">', found.index) : html.lastIndexOf('<math', found.index);
+      if (start < done) continue;
+      glued += html.slice(done, start) + '<span class="math-with-punctuation">' + html.slice(start, end) + '</span>';
+      done = end;
+    }
+    return glued + html.slice(done);
+  }
+
   // A formula temml cannot read shows as its source, marked .math-error, never dropped.
   function renderMath(token) {
     try {
@@ -63,7 +81,7 @@
         renderMath({ raw: formula[0], tex: formula[0].slice(1, -1), displayMode: false });
       last = formula.index + formula[0].length;
     }
-    return glueScripts(html + plainPart(source.slice(last)));
+    return gluePunctuation(glueScripts(html + plainPart(source.slice(last))));
   };
 
   // ==== links and citations ====
@@ -219,7 +237,7 @@
 
   const parser = window.marked && window.marked.Marked
     ? new window.marked.Marked({ gfm: true, breaks: false, extensions: extensions, renderer: renderer,
-      hooks: { emStrongMask: maskMath, postprocess: (html) => glueScripts(wrapTables(html)) } })
+      hooks: { emStrongMask: maskMath, postprocess: (html) => gluePunctuation(glueScripts(wrapTables(html))) } })
     : null;
 
   markdown.render = function (text, page) {

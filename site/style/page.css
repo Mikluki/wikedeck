@@ -34,8 +34,12 @@
 .page hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
 .math-display { overflow-x: auto; margin: 0.8em 0; }
 .math-error { color: var(--danger); }
+/* Chromium lays a square root out about 0.3 em wider than its bar, which reads as a stray space after it (√12 ) =). */
+msqrt { margin-inline-end: -0.3em; }
 /* A word and the script formula right after it (`K$^{-1}$`, markdown.js) never part at a line break. */
 .script-of-word { white-space: nowrap; }
+/* Nor does a formula and the punctuation mark right after it. */
+.math-with-punctuation { white-space: nowrap; }
 
 /* ==== the head ==== */
 
