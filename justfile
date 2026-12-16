@@ -45,6 +45,13 @@ test:
 test-all:
     WIKI_BROWSER_TESTS=required PYTHONPATH=tools uv run --with playwright==1.64.0 python -m unittest discover -s tests
 
+# The real wiki's slides on the canvas (tests/test_slides_fit.py), with the browser test-all pins; a failure names
+# the page file and the slide. Page ids limit it to those pages.
+[doc('does every slide fit the 16:9 canvas, and every deck label its block? args: page ids to limit (headless Chromium)')]
+[group('gate')]
+slides-fit *pages:
+    WIKI_BROWSER_TESTS=required WIKI_SLIDES_FIT_PAGES="$*" PYTHONPATH=tools uv run --with playwright==1.64.0 python -m unittest discover -s tests -p test_slides_fit.py
+
 [doc('is refs.bib well formed? args: KEY... to limit, --online to compare with Crossref and arXiv (network)')]
 [group('gate')]
 refs *args:
