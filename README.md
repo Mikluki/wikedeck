@@ -1,4 +1,12 @@
-# wiki-research
+# Subwavelength detector solver: the wiki
+
+The story of a 130 GHz graphene thermocouple detector and its solver, for physicists who know electrodynamics, not numerics, and the script of a talk:
+the physics chain from absorption through heat to photocurrent, the full-wave electromagnetic engine block by block and where it meets the quasistatic model of Lukianov 2026, what the adjoint optimizer found, and the limits.
+Start at the story page (`story`, where the wiki opens), then the slide list (`slides`) and the five question pages (`qa-*`).
+Open it with `just serve`, or run `just bundle` and open `dist/wiki.html` from disk.
+Everything below documents the tool the wiki is built with.
+
+## The tool: wiki-research
 
 Long, cross-linked pages for one person presenting to colleagues: wide tables, figures and
 math, a jump to any heading in a few keystrokes, and a small pane showing which pages mention
