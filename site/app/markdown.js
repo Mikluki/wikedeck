@@ -61,9 +61,10 @@
   // ==== term cards ====
 
   // A term card (README, Writing slides): `\term{key}{TeX}` in a display equation, a legend of `{key}` rows under it.
-  // Each key gets a colour of the palette, tokens.css --term-1 … --term-6, by order of first appearance in the
-  // equation, then the legend's order; a term is drawn as temml's `\class{term term-<n>}{TeX}`, which page.css
-  // colours from the token. temml lets through no other \class (TERM_CLASS, its trust).
+  // Each key gets a colour of the palette, tokens.css --term-1 … --term-6: a key pinned in the legend (`{key@3}`) its
+  // slot, the others the lowest free slots by order of first appearance in the equation, then the legend's order. A
+  // term is drawn as temml's `\class{term term-<n>}{TeX}`, which page.css colours from the token. temml lets through
+  // no other \class (TERM_CLASS, its trust).
   const TERM_COLOURS = 6;
   const TERM_HEAD = /\\term\{([A-Za-z][A-Za-z0-9_-]*)\}/g;
   const TERM_CLASS = /^term term-[1-6]$/;
@@ -97,14 +98,37 @@
     return null;
   }
 
-  // A legend item, `{key} meaning` or `{key: TeX} meaning` (its lines joined), as { key, symbol, meaning }.
+  // A legend item, `{key} meaning`, `{key: TeX} meaning`, either with `@<slot>` after the key (its lines joined), as
+  // { key, slot, symbol, meaning }; slot null when unpinned.
   function legendRow(item) {
     const end = braced(item, 0);
     if (end < 0) return null;
     const head = item.slice(1, end - 1);
     const colon = head.indexOf(':');
-    return { key: (colon < 0 ? head : head.slice(0, colon)).trim(), symbol: colon < 0 ? null : head.slice(colon + 1).trim(), meaning: item.slice(end).trim() };
+    const [key, slot] = (colon < 0 ? head : head.slice(0, colon)).trim().split('@');
+    return { key: key.trim(), slot: slot ? Number(slot) : null, symbol: colon < 0 ? null : head.slice(colon + 1).trim(), meaning: item.slice(end).trim() };
   }
+
+  // Each key its palette slot: the pinned ones theirs, the rest the lowest free slots in the order given.
+  function termSlots(keys, pinned) {
+    const slots = Object.assign({}, pinned);
+    const taken = new Set(Object.values(slots));
+    for (const key of keys) {
+      if (slots[key]) continue;
+      let slot = 1;
+      while (taken.has(slot) && slot < TERM_COLOURS) slot += 1;
+      slots[key] = slot;
+      taken.add(slot);
+    }
+    return slots;
+  }
+  const termKeys = (tex) => Array.from(tex.matchAll(TERM_HEAD), (found) => found[1]);
+
+  // A display equation with `\term`s, outside any card (a deck block's `shows`): its MathML, and its keys' slots.
+  markdown.termEquation = function (tex) {
+    const colours = termSlots(termKeys(tex), {});
+    return { html: renderMath({ raw: '$$' + tex + '$$', tex: colourTerms(tex, colours), displayMode: true }), colours: colours };
+  };
 
   const CARD_EQUATION = /^ {0,3}\$\$([\s\S]+?)\$\$[^\S\n]*(?:\n|$)/;
   const LEGEND_ITEM = /^ {0,3}[-*+][ \t]+(\{[^\n]*)(?:\n|$)/;
@@ -113,9 +137,8 @@
   // The card: the equation, each term in its colour, over a two-column legend: the term's TeX (its own symbol,
   // if the row names one) in the same colour, and its meaning.
   function cardHtml(token) {
-    const colours = {};
-    for (const found of token.tex.matchAll(TERM_HEAD)) if (!colours[found[1]]) colours[found[1]] = Object.keys(colours).length % TERM_COLOURS + 1;
-    for (const row of token.rows) if (!colours[row.key]) colours[row.key] = Object.keys(colours).length % TERM_COLOURS + 1;
+    const pinned = Object.fromEntries(token.rows.filter((row) => row.slot).map((row) => [row.key, row.slot]));
+    const colours = termSlots(termKeys(token.tex).concat(token.rows.map((row) => row.key)), pinned);
     cardColours = colours;
     const equation = renderMath({ raw: '$$' + token.tex + '$$', tex: token.tex, displayMode: true });
     const legend = token.rows.map((row) => {
@@ -353,13 +376,16 @@
   };
 
   // A one-line field that may hold links and math (a tagline): no paragraph around it.
-  markdown.inline = function (text, page) {
+  // `termColours` (key -> palette slot, as termEquation gives) colours the field's `\term`s.
+  markdown.inline = function (text, page, termColours) {
     if (!parser) return escapeHtml(text);
     renderingPage = page;
+    cardColours = termColours || null;
     try {
       return parser.parseInline(text || '');
     } finally {
       renderingPage = null;
+      cardColours = null;
     }
   };
 

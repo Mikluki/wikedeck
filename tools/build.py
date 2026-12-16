@@ -285,8 +285,8 @@ class Slides:
 # A term card: a display equation `$$…$$` on lines of its own whose terms are wrapped `\term{key}{…}`, then, directly
 # under it (at most one blank line between), a legend: a list whose every item opens with `{key}` or `{key: TeX}`
 # and goes on with the term's meaning. The viewer draws the two as one card, each term and its legend row in one
-# colour of the palette (tokens.css --term-1 … --term-6), given by order of first appearance in the equation, then by
-# the legend's order for a key with a symbol of its own. After a card, inline math on the same slide (or in the same
+# colour of the palette (tokens.css --term-1 … --term-6): the slot a legend row pins (`{key@3}`), else the lowest free
+# slot by order of first appearance in the equation, then by the legend's order for a key with a symbol of its own. After a card, inline math on the same slide (or in the same
 # reference part) may colour a term again with `\term{key}{…}`, one of that card's keys.
 TERM = re.compile(r"\\term(?![A-Za-z])")
 TERM_HEAD = re.compile(r"\\term\{([A-Za-z][A-Za-z0-9_-]*)\}\{")
@@ -330,20 +330,28 @@ class TermCards:
         return keys
 
     @staticmethod
-    def legend_row(item: str, at: str, errors: Errors) -> tuple[str, str | None] | None:
-        """A legend item's key and its own symbol (or None), from the text after its list mark."""
+    def legend_row(item: str, at: str, errors: Errors) -> tuple[str, str | None, int | None] | None:
+        """A legend item's key, its own symbol (or None) and its pinned palette slot (or None), from the text after its
+        list mark: `{key}`, `{key: TeX}`, either with `@<slot>` after the key."""
         end = TermCards.braced(item, 0)
         if end < 0:
             errors.add(at, f"legend item {item!r}: its {{key}} never closes")
             return None
         key, colon, symbol = item[1:end - 1].partition(":")
+        key, at_sign, slot = key.strip().partition("@")
         key = key.strip()
         if not TERM_KEY.fullmatch(key):
             errors.add(at, f"legend item {item!r}: {{{key}}} is not a key; write {{key}} or {{key: TeX}}, the key a word")
             return None
+        pinned = None
+        if at_sign:
+            if not slot.strip().isdigit() or not 1 <= int(slot) <= TERM_COLOURS:
+                errors.add(at, f"legend item {item!r}: @{slot.strip()} is no palette slot; pin one of 1 to {TERM_COLOURS}")
+            else:
+                pinned = int(slot)
         if colon and not symbol.strip():
             errors.add(at, f"legend item {item!r}: {{{key}:}} names no symbol; write {{{key}}} to show the term's own TeX")
-        return key, symbol.strip() if colon else None
+        return key, symbol.strip() if colon else None, pinned
 
     @staticmethod
     def check(body: str, break_lines: set[int], where: str, first_line: int, errors: Errors):
@@ -390,12 +398,17 @@ class TermCards:
     @staticmethod
     def card(tex: str, legend: list, at: str, where: str, first_line: int, errors: Errors) -> set[str]:
         keys = TermCards.term_keys(tex, at, errors)
-        rows = {}
+        rows, pins = {}, {}
         for line_index, item in legend:
             row = TermCards.legend_row(item, f"{where}:{line_index + first_line}", errors)
             if row is None:
                 continue
-            key, symbol = row
+            key, symbol, slot = row
+            if slot is not None and slot in pins.values():
+                other = next(pinned_key for pinned_key, pinned_slot in pins.items() if pinned_slot == slot)
+                errors.add(f"{where}:{line_index + first_line}", f"legend row {{{key}@{slot}}}: slot {slot} is pinned to {{{other}}} already on this card")
+            elif slot is not None:
+                pins[key] = slot
             if key in rows:
                 errors.add(f"{where}:{line_index + first_line}", f"legend row {{{key}}} twice; one row a term")
             rows[key] = symbol

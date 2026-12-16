@@ -274,7 +274,9 @@ show the term's TeX, taken from the equation, in the same colour, then its meani
 that TeX in the row instead (a part of the term, or a symbol the equation does not hold). No colour is
 ever written: keys take the palette (tokens.css `--term-1` to `--term-6`, each 4.5:1 or better on both
 themes' backgrounds) in order of first appearance in the equation, then legend-only keys in list
-order. After a card, inline math on the same slide (or in the same reference part) may colour a term
+order. To keep one quantity in one colour across a figure, its card and the slides around it, pin
+its slot in the legend, `- {weight@3} …` or `- {weight@3: TeX} …`; the other keys take the lowest
+free slots. A slot outside 1 to 6, or one slot pinned twice on a card, fails the build. After a card, inline math on the same slide (or in the same reference part) may colour a term
 again with one of its keys, as the last line above does. A card reads in reading mode, on a slide (its
 legend steps down in size with the slide's tables until the slide fits), in the bundle and on paper.
 

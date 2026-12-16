@@ -238,7 +238,7 @@ TABLE_SLIDES = ("+++\ntitle = \"Table slides\"\ntagline = \"Tables on slides.\"\
                 "![A sweep](figures/sweep.svg)\n\n- One line under the figure.\n\n--- reference\n\nText.\n")
 
 # A term card on a slide, a closing line reusing one of its colours; a second slide whose card of six long rows must
-# step its legend down to fit; a reference part. The example of the syntax.
+# step its legend down to fit; a card pinning one key's colour; a reference part. The example of the syntax.
 TERM_CARD = r"""+++
 title = "Term card"
 tagline = "One equation broken down term by term."
@@ -265,6 +265,15 @@ $$\term{t0}{x_0}+\term{t1}{x_1}+\term{t2}{x_2}+\term{t3}{x_3}+\term{t4}{x_4}+\te
 - {t3} a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide
 - {t4} a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide
 - {t5} a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide
+
+---
+
+## Pinned
+
+$$\term{weight}{w}+\term{field}{E}$$
+
+- {weight@3} the weight, in the colour it has on its figure
+- {field} the field
 
 --- reference
 

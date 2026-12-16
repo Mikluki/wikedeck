@@ -280,6 +280,12 @@ class Present(BrowserCase):
         # the legend shows the term's own TeX from the equation, or the row's symbol: one mrow each, not retyped
         self.assertEqual(self.page.locator("#page .term-card-legend dt").all_text_contents()[0].replace("⁡", ""), "K∇T")
 
+    def test_a_pinned_key_keeps_its_slot_and_the_others_take_the_lowest_free(self):
+        self.present("p=term-card&s=3")
+        colours = self.term_colours("#present .slide-body")
+        self.assertEqual(colours["legend"], [["weight", colours["palette"][2]], ["field", colours["palette"][0]]])
+        self.assertEqual([classes for classes, _ in colours["equation"]], ["term term-3", "term term-1"])
+
     def test_a_crowded_card_on_a_slide_steps_its_legend_down_until_the_slide_fits(self):
         self.present("p=term-card&s=2")
         layout = self.slide_layout()

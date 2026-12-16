@@ -304,6 +304,14 @@ class TermCards(_Fixture):
                     ratio = contrast(tokens[f"term-{index}"], tokens[background])
                     self.assertGreaterEqual(ratio, 4.5, f"{theme} --term-{index} on --{background}: {ratio:.2f}")
 
+    def test_a_legend_row_may_pin_a_palette_slot(self):
+        _, errors = self.build(self.card_page(CARD.replace("- {sink: ", "- {sink@5: ").replace("- {source}", "- {source@1}")))
+        self.assertEqual(list(errors), [])
+        self.assertFails(self.card_page(CARD.replace("- {source}", "- {source@7}")), "@7 is no palette slot; pin one of 1 to 6")
+        self.assertFails(self.card_page(CARD.replace("- {source}", "- {source@x}")), "@x is no palette slot")
+        self.assertFails(self.card_page(CARD.replace("- {lateral}", "- {lateral@2}").replace("- {source}", "- {source@2}")),
+                         "legend row {source@2}: slot 2 is pinned to {lateral} already on this card")
+
     def test_term_inside_code_is_text(self):
         _, errors = self.build(self.card_page("Write `\\term{key}{x}` in a card.\n"))
         self.assertEqual(list(errors), [])
