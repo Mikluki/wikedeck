@@ -24,7 +24,7 @@
 .deck-carries { font-size: 26px; line-height: 40px; color: var(--ink); text-align: center; white-space: nowrap; }
 /* An equation a diagram answers, across its top: centred in its box, its terms in their card colours. */
 .deck-shows { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--ink); white-space: nowrap; }
-.deck-shows .math-display { margin: 0; }
+.deck-shows .math-display { margin: 0; padding: 0; overflow: visible; }
 .deck-carries-beside { text-align: left; }
 .deck-row-caption { font-size: 22px; line-height: 34px; font-weight: 700; letter-spacing: 0.03em; color: var(--ink-3); white-space: nowrap; }
 .deck-legend-name { fill: var(--ink-2); font-size: 22px; }
@@ -85,6 +85,8 @@
 .slide-body > :last-child { margin-bottom: auto; }
 .slide-body h2, .slide-title { font-size: 1.55em; line-height: 1.2; margin: 0 0 0.45em; padding: 0; border: 0; font-weight: 720; }
 .slide-body p { margin: 0.35em 0; }
+/* On a slide no equation scrolls: one wider than the slide shows whole and the fit check reports it. */
+.slide-body .math-display { overflow: visible; }
 /* A table on a slide at the size that fits it (--fit-size, set by present.js from 0.85 em down to 0.55 em),
    centred when narrower than the slide; the heading over it states its units and reads as its caption. */
 .slide-body > .table-wrap { font-size: var(--fit-size, 0.85em); justify-content: center; margin: 0.3em 0 0.5em; }

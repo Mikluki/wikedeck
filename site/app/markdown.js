@@ -1,4 +1,4 @@
-// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` MathML via temml (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short), a display equation with `\term{key}{…}` and a `{key}` legend under it a term card, each term and its legend row in one colour.
+// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` typeset by KaTeX (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short), a display equation with `\term{key}{…}` and a `{key}` legend under it a term card, each term and its legend row in one colour.
 // ABOUTME: Entry points: WIKI.markdown.render(text, page) for a page body, .inline(text, page) for a one-line field with links, .mathHtml(text) for a plain field (escaped text, its `$…$` as math).
 (function () {
   'use strict';
@@ -22,7 +22,9 @@
   // A scan, not a regular expression: the bundle's figures are data URIs, runs of a million characters that a
   // pattern looking back over the word would retry from every position.
   const SCRIPT_FIRST = /^\s*[\^_]/;
-  const SCRIPT_MATH = '<math data-script-of-word=""';
+  const SCRIPT_MATH = '<span class="katex" data-script-of-word=""';
+  // KaTeX's markup nests spans; renderMath ends each formula with this mark, so a scan finds where it closes.
+  const MATH_END = '<!--/math-->';
   const WORD_CHARACTER = /[^\s<>;"=]/;
   const WORD_MAX = 40;
   function glueScripts(html) {
@@ -32,8 +34,8 @@
     for (let mathStart = html.indexOf(SCRIPT_MATH); mathStart >= 0; mathStart = html.indexOf(SCRIPT_MATH, mathStart + 1)) {
       let wordStart = mathStart;
       while (wordStart > done && mathStart - wordStart < WORD_MAX && WORD_CHARACTER.test(html[wordStart - 1])) wordStart--;
-      const mathEnd = html.indexOf('</math>', mathStart) + '</math>'.length;
-      if (wordStart === mathStart || mathEnd < mathStart) continue;
+      const mathEnd = html.indexOf(MATH_END, mathStart) + MATH_END.length;
+      if (wordStart === mathStart || mathEnd < mathStart + MATH_END.length) continue;
       glued += html.slice(done, wordStart) + '<span class="script-of-word">' + html.slice(wordStart, mathEnd) + '</span>';
       done = mathEnd;
     }
@@ -43,14 +45,14 @@
   // The browser may also break a line between a formula and the comma, stop or bracket right after it, which then opens
   // the next line (a word joiner does not stop it); gluePunctuation wraps the formula, or its glued word, and the mark in
   // one unbreakable span. The pattern opens with a literal, so it stays linear on the bundle's data URIs.
-  const PUNCTUATION_AFTER_MATH = /<\/math>(<\/span>)?[,.;:!?)\]]/g;
+  const PUNCTUATION_AFTER_MATH = /<!--\/math-->(<\/span>)?[,.;:!?)\]]/g;
   function gluePunctuation(html) {
-    if (!html.includes('</math>')) return html;
+    if (!html.includes(MATH_END)) return html;
     let glued = '';
     let done = 0;
     for (const found of html.matchAll(PUNCTUATION_AFTER_MATH)) {
       const end = found.index + found[0].length;
-      const start = found[1] ? html.lastIndexOf('<span class="script-of-word">', found.index) : html.lastIndexOf('<math', found.index);
+      const start = found[1] ? html.lastIndexOf('<span class="script-of-word">', found.index) : html.lastIndexOf('<span class="katex"', found.index);
       if (start < done) continue;
       glued += html.slice(done, start) + '<span class="math-with-punctuation">' + html.slice(start, end) + '</span>';
       done = end;
@@ -63,17 +65,20 @@
   // A term card (README, Writing slides): `\term{key}{TeX}` in a display equation, a legend of `{key}` rows under it.
   // Each key gets a colour of the palette, tokens.css --term-1 … --term-6: a key pinned in the legend (`{key@3}`) its
   // slot, the others the lowest free slots by order of first appearance in the equation, then the legend's order. A
-  // term is drawn as temml's `\class{term term-<n>}{TeX}`, which page.css colours from the token. temml lets through
-  // no other \class (TERM_CLASS, its trust).
+  // term is drawn as KaTeX's `\htmlClass{term term-<n>}{TeX}`, which page.css colours from the token. KaTeX lets
+  // through no other \htmlClass, nor any other command that needs trust (katexTrust).
   const TERM_COLOURS = 6;
   const TERM_HEAD = /\\term\{([A-Za-z][A-Za-z0-9_-]*)\}/g;
   const TERM_CLASS = /^term term-[1-6]$/;
-  const temmlTrust = (context) => context.command === '\\class' && TERM_CLASS.test(context.class);
+  const katexTrust = (context) => context.command === '\\htmlClass' && TERM_CLASS.test(context.class);
+  // LaTeX's own rules, strictly: anything KaTeX would read only by bending them is an error, but for the one HTML
+  // extension a term needs, which katexTrust already narrows.
+  const katexStrict = (errorCode) => (errorCode === 'htmlExtension' ? 'ignore' : 'error');
   // The colours of the last card rendered in this render() (one slide, or a reference part): key -> its number.
   let cardColours = null;
 
-  // `tex` with each `\term{key}` of a known key as the class of its colour; an unknown key stays, so temml reports it.
-  const colourTerms = (tex, colours) => tex.replace(TERM_HEAD, (whole, key) => (colours && colours[key] ? '\\class{term term-' + colours[key] + '}' : whole));
+  // `tex` with each `\term{key}` of a known key as the class of its colour; an unknown key stays, so KaTeX reports it.
+  const colourTerms = (tex, colours) => tex.replace(TERM_HEAD, (whole, key) => (colours && colours[key] ? '\\htmlClass{term term-' + colours[key] + '}' : whole));
 
   // The index just past the `}` closing the group whose `{` is at `start`, or -1.
   function braced(text, start) {
@@ -143,21 +148,22 @@
     const equation = renderMath({ raw: '$$' + token.tex + '$$', tex: token.tex, displayMode: true });
     const legend = token.rows.map((row) => {
       const symbol = row.symbol || termTex(token.tex, row.key) || '';
-      const symbolHtml = renderMath({ raw: '$' + symbol + '$', tex: '\\class{term term-' + colours[row.key] + '}{' + colourTerms(symbol, colours) + '}', displayMode: false });
+      const symbolHtml = renderMath({ raw: '$' + symbol + '$', tex: '\\htmlClass{term term-' + colours[row.key] + '}{' + colourTerms(symbol, colours) + '}', displayMode: false });
       return '<dt data-term="' + escapeHtml(row.key) + '">' + symbolHtml + '</dt><dd>' + this.parser.parseInline(row.meaningTokens) + '</dd>';
     }).join('');
     return '<div class="term-card"><div class="term-card-equation">' + equation + '</div><dl class="term-card-legend">' + legend + '</dl></div>\n';
   }
 
-  // A formula temml cannot read shows as its source, marked .math-error, never dropped. A `\term` takes the colour
-  // its key has on the last card above it in this render (one slide, or a reference part).
+  // A formula KaTeX cannot read, or reads only by bending LaTeX (strict), shows as its source, marked .math-error,
+  // never dropped. A `\term` takes the colour its key has on the last card above it in this render (one slide, or a
+  // reference part).
   function renderMath(token) {
     try {
-      if (!window.temml) throw new Error('temml is not loaded');
+      if (!window.katex) throw new Error('KaTeX is not loaded');
       const tex = colourTerms(token.tex, cardColours);
-      const mathml = window.temml.renderToString(tex, { displayMode: token.displayMode, throwOnError: true, trust: temmlTrust });
-      if (token.displayMode) return '<div class="math-display">' + mathml + '</div>';
-      return SCRIPT_FIRST.test(tex) ? mathml.replace(/^<math/, '<math data-script-of-word=""') : mathml;
+      const html = window.katex.renderToString(tex, { displayMode: token.displayMode, throwOnError: true, strict: katexStrict, trust: katexTrust }) + MATH_END;
+      if (token.displayMode) return '<div class="math-display">' + html + '</div>';
+      return SCRIPT_FIRST.test(tex) ? html.replace(/^<span class="katex"/, SCRIPT_MATH) : html;
     } catch (error) {
       return '<code class="math-error" title="' + escapeHtml(error.message) + '">' + escapeHtml(token.raw.trim()) + '</code>';
     }

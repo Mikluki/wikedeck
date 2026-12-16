@@ -1,7 +1,8 @@
-/* ABOUTME: Design tokens: every colour (light, and dark under data-theme="dark", which app/theme.js sets; on screen only, paper prints light), the fonts and the text sizes, as custom properties. */
+/* ABOUTME: Design tokens: every colour (light, and dark under data-theme="dark", which app/theme.js sets; on screen only, paper prints light), the text fonts and the text sizes, as custom properties (maths is KaTeX's, its own fonts and stylesheet, vendor/katex/). */
 /* ABOUTME: Entry point: the first stylesheet site/index.html links; a kind's `colour` in data/schema.toml names one of these tokens (the build checks it exists). */
 
-/* The math font ships with the page (vendor/LICENSE.letesansmath): few machines have one, and MathML without it draws in a text font. */
+/* The symbols Noto Sans lacks in prose and the chrome (arrows, ≤ ≥ ≈ ∞ ⟨ ⟩, ▸ ◐ ✓; vendor/LICENSE.notosans lists them)
+   draw in Lete Sans Math, which ships for that alone: maths is KaTeX's. */
 @font-face {
   font-family: "Lete Sans Math";
   font-weight: 400;
@@ -25,7 +26,6 @@
   color-scheme: light;
   --font: "Noto Sans", "Lete Sans Math", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --math: "Lete Sans Math", "STIX Two Math", "Cambria Math", math;
 
   /* The page's reading size at scale 1; `+` and `-` step the scale (app/frame.js), app/main.js sets --scale, and everything
      on the page is sized in em from it. Chrome (the top line, quick-open, the mentions pane) keeps its own size. */

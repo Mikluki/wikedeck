@@ -20,7 +20,7 @@ Subset:  uv run --with fonttools==4.60.1 --with brotli==1.1.0 pyftsubset NotoSan
          site/index.html and data (super- and subscripts, letterlike symbols, arrows, operators, UI
          marks). Noto Sans has no glyph for the arrows (← → ↓ ↔ ↗ ↵ ⇄), the operators (∑ ∞ ∼ ≈ ≠ ≤ ≥
          ⋯ ⟨ ⟩), the triangles and half circle (▸ ▾ ◐) or the marks (✓ ✗); those draw in the next font of
-         --font (style/tokens.css) that has them: the math font (LICENSE.letesansmath) has all but ✗ in
+         --font (style/tokens.css) that has them: Lete Sans Math (LICENSE.letesansmath; kept for these, not for maths) has all but ✗ in
          its regular face, and ← → ↓ ↔ ∑ ∞ ∼ ≈ ≠ ≤ ≥ ⋯ ▸ ▾ in its bold.
 
 The font keeps its name, "Noto Sans" (the Noto fonts reserve no font name), one face over weights

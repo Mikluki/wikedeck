@@ -164,8 +164,8 @@ class Present(BrowserCase):
     def test_what_a_block_carries_is_written_on_its_outgoing_arrow_which_holds_it(self):
         self.present(PATH[0])
         carried = self.page.evaluate("""Array.from(document.querySelectorAll('#present .deck-carries')).map((label) => {
-            const room = label.parentElement; return { text: label.textContent, fits: label.scrollWidth <= room.width.baseVal.value + 1,
-              math: Boolean(label.querySelector('math')) }; })""")
+            const room = label.parentElement; return { text: label.querySelector('.katex-html').textContent.replace(/\u200b/g, ''), fits: label.scrollWidth <= room.width.baseVal.value + 1,
+              math: Boolean(label.querySelector('.katex')) }; })""")
         self.assertEqual(carried, [{"text": "si", "fits": True, "math": True}, {"text": "hi", "fits": True, "math": True}])
         gap = self.page.evaluate("""(() => { const box = (label) => document.querySelector('#present .deck-block[aria-label="' + label + '"] .deck-block-box').getBBox();
             return box('Sweep').x - (box('Array').x + box('Array').width); })()""")
@@ -258,9 +258,9 @@ class Present(BrowserCase):
             probe.remove();
             const card = root.querySelector('.term-card');
             return { palette: palette,
-                     equation: Array.from(card.querySelectorAll('.term-card-equation .term')).map((term) => [term.getAttribute('class'), colour(term)]),
+                     equation: Array.from(card.querySelectorAll('.term-card-equation .term')).map((term) => [Array.from(term.classList).filter((name) => name !== 'enclosing').join(' '), colour(term)]),
                      legend: Array.from(card.querySelectorAll('.term-card-legend dt')).map((row) => [row.dataset.term, colour(row.querySelector('.term'))]),
-                     after: Array.from(card.parentElement.querySelectorAll(':scope > p .term')).map((term) => [term.getAttribute('class'), colour(term)]) };
+                     after: Array.from(card.parentElement.querySelectorAll(':scope > p .term')).map((term) => [Array.from(term.classList).filter((name) => name !== 'enclosing').join(' '), colour(term)]) };
         }""", scope)
 
     def test_a_term_and_its_legend_symbol_share_a_colour_from_the_palette_in_both_themes(self):
@@ -278,7 +278,7 @@ class Present(BrowserCase):
             self.page.keyboard.press("t")
             self.assertNotEqual(self.page.evaluate("document.documentElement.dataset.theme"), theme)
         # the legend shows the term's own TeX from the equation, or the row's symbol: one mrow each, not retyped
-        self.assertEqual(self.page.locator("#page .term-card-legend dt").all_text_contents()[0].replace("⁡", ""), "K∇T")
+        self.assertEqual(self.page.locator("#page .term-card-legend dt .katex-html").all_text_contents()[0].replace("\u200b", ""), "K∇T")
 
     def test_a_pinned_key_keeps_its_slot_and_the_others_take_the_lowest_free(self):
         self.present("p=term-card&s=3")
@@ -462,8 +462,10 @@ class PresentRowsAndPlainParent(BrowserCase):
 
     def test_rows_stack_top_to_bottom_under_their_captions(self):
         self.present(PATH[0])
-        self.assertEqual(self.page.locator("#present .deck-row-caption").all_text_contents(), ["First the bits", "The si asked"])
-        self.assertEqual(self.page.locator("#present .deck-row-caption math").count(), 1)
+        self.assertEqual(self.page.evaluate("Array.from(document.querySelectorAll('#present .deck-row-caption')).map((caption) => {"
+                                            " const copy = caption.cloneNode(true); copy.querySelectorAll('.katex-mathml').forEach((mathml) => mathml.remove());"
+                                            " return copy.textContent.replace(/\u200b/g, ''); })"), ["First the bits", "The si asked"])
+        self.assertEqual(self.page.locator("#present .deck-row-caption .katex").count(), 1)
         self.assertEqual(self.page.locator("#present .deck-elbow").count(), 1)
         self.assertEqual(self.page.locator("#present .deck-block.has-diagram").count(), 0)  # Sweep draws none: a plain box
         boxes = self.page.evaluate("""Object.fromEntries(Array.from(document.querySelectorAll('#present .deck-block')).map((block) => {
@@ -514,7 +516,7 @@ class PresentEquationDiagram(BrowserCase):
         layout = self.page.evaluate("""(() => {
             const box = (block) => document.querySelector('#present .deck-block[aria-label="' + block + '"] .deck-block-box').getBBox();
             const rule = box('Rule'), clock = box('Clock');
-            const terms = Array.from(document.querySelectorAll('#present .deck-shows .term')).map((term) => [term.getAttribute('class'), getComputedStyle(term).color]);
+            const terms = Array.from(document.querySelectorAll('#present .deck-shows .term')).map((term) => [Array.from(term.classList).filter((name) => name !== 'enclosing').join(' '), getComputedStyle(term).color]);
             return { ruleAbove: rule.y + rule.height <= clock.y, ruleSpans: rule.x <= clock.x && rule.x + rule.width >= clock.x + clock.width, terms: terms,
                      clockStroke: getComputedStyle(document.querySelector('#present .deck-block[aria-label="Clock"] .deck-block-box')).stroke,
                      caption: Array.from(document.querySelectorAll('#present .deck-row-caption .term')).map((term) => getComputedStyle(term).color),

@@ -90,7 +90,7 @@ class Viewer(BrowserCase):
           const word = document.createRange();
           word.selectNodeContents(span.firstChild);
           return { text: span.firstChild.textContent, wordTop: Math.round(word.getBoundingClientRect().top),
-                   scriptTop: Math.round(span.querySelector('math').getBoundingClientRect().top) };
+                   scriptTop: Math.round(span.querySelector('.katex').getBoundingClientRect().top) };
         })""")
         self.assertEqual([entry["text"] for entry in glued], ["m", "K"])
         for entry in glued:
@@ -100,7 +100,7 @@ class Viewer(BrowserCase):
         self.open("p=berkeley-ref")
         result = self.page.evaluate("""() => { const started = performance.now();
           const html = WIKI.markdown.inline('A'.repeat(2000000) + ' area in m$^2$', null);
-          return { milliseconds: performance.now() - started, glued: html.includes('<span class="script-of-word">m<math') }; }""")
+          return { milliseconds: performance.now() - started, glued: html.includes('<span class="script-of-word">m<span class="katex"') }; }""")
         self.assertTrue(result["glued"])
         self.assertLess(result["milliseconds"], 1000)  # the bundle's figures are runs this long
 
@@ -109,11 +109,13 @@ class Viewer(BrowserCase):
         tops = self.page.evaluate("""() => { const paragraph = document.createElement('p');
           paragraph.innerHTML = WIKI.markdown.inline('$R$, then more words', null);
           document.querySelector('.page-body').append(paragraph);
-          const formula = paragraph.querySelector('math');
+          const formula = paragraph.querySelector('.katex');
           paragraph.style.width = (formula.getBoundingClientRect().width + 1) + 'px';
+          let after = formula.nextSibling;
+          while (after.nodeType === Node.COMMENT_NODE) after = after.nextSibling;  // markdown.js's end-of-formula mark
           const comma = document.createRange();
-          comma.setStart(formula.nextSibling, formula.nextSibling.textContent.indexOf(','));
-          comma.setEnd(formula.nextSibling, formula.nextSibling.textContent.indexOf(',') + 1);
+          comma.setStart(after, after.textContent.indexOf(','));
+          comma.setEnd(after, after.textContent.indexOf(',') + 1);
           return { formulaTop: Math.round(formula.getBoundingClientRect().top), commaTop: Math.round(comma.getBoundingClientRect().top),
                    commaText: comma.toString() }; }""")
         self.assertEqual(tops["commaText"], ",")
@@ -124,17 +126,19 @@ class Viewer(BrowserCase):
         gap_in_em = self.page.evaluate("""() => { const paragraph = document.createElement('p');
           paragraph.innerHTML = WIKI.markdown.inline('root $\\\\sqrt{12}$) after', null);
           document.querySelector('.page-body').append(paragraph);
-          const formula = paragraph.querySelector('math');
-          const radicand = formula.querySelector('msqrt').firstElementChild.getBoundingClientRect();
+          const formula = paragraph.querySelector('.katex');
+          const root = formula.querySelector('.sqrt').getBoundingClientRect();
+          let after = formula.nextSibling;
+          while (after.nodeType === Node.COMMENT_NODE) after = after.nextSibling;
           const bracket = document.createRange();
-          bracket.setStart(formula.nextSibling, formula.nextSibling.textContent.indexOf(')'));
-          bracket.setEnd(formula.nextSibling, formula.nextSibling.textContent.indexOf(')') + 1);
-          return (bracket.getBoundingClientRect().left - radicand.right) / parseFloat(getComputedStyle(formula).fontSize); }""")
+          bracket.setStart(after, after.textContent.indexOf(')'));
+          bracket.setEnd(after, after.textContent.indexOf(')') + 1);
+          return (bracket.getBoundingClientRect().left - root.right) / parseFloat(getComputedStyle(formula).fontSize); }""")
         self.assertLess(gap_in_em, 0.15)
 
     def test_math_links_and_figures_render(self):
         self.open("p=gibbs-sweep")
-        self.assertGreaterEqual(self.page.locator(".page-body math").count(), 3)
+        self.assertGreaterEqual(self.page.locator(".page-body .katex").count(), 3)
         self.assertEqual(self.page.locator(".math-error").count(), 0)
         self.assertEqual(self.page.get_attribute('.page-body a.page-link:has-text("the open points")', "href"), "#p=gibbs-sweep&h=open-points")
         self.assertIn("[[not-a-page]]", self.page.inner_text(".page-body code >> nth=0"))
@@ -1050,7 +1054,7 @@ class Viewer(BrowserCase):
         self.assertFalse(self.page.is_visible('.page-body p:has-text("Each update reads")'))
         self.assertEqual(self.page.get_attribute('[data-slug="cost"] + .fold-body', "hidden"), "until-found")
         self.assertIn("▸", self.fold_marker("cost"))
-        self.assertTrue(self.page.is_visible(".page-body math >> nth=0"))  # what comes before the first heading stays
+        self.assertTrue(self.page.is_visible(".page-body .katex >> nth=0"))  # what comes before the first heading stays
         self.press("z", "l")
         self.assertEqual(self.shown_slugs(), every)
         self.assertEqual(self.fold_marker("cost"), "none")

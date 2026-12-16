@@ -1,4 +1,4 @@
-# ABOUTME: The fit check of the real wiki (data/, not the fixture: it checks the content): every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table, formula or code scrolling sideways, a strip that is not cut), and every label of every diagram of the deck must fit its block, every quantity its arrow and every row caption its row, and the diagram the canvas. A failure names the page and the slide.
+# ABOUTME: The fit check of the real wiki (data/, not the fixture: it checks the content): every formula of every page must render (KaTeX), and every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table or code scrolling sideways, no formula wider than the slide, no scroller anywhere on it, a strip that is not cut), and every label of every diagram of the deck must fit its block, every quantity its arrow and every row caption its row, and the diagram the canvas. A failure names the page and the slide.
 # ABOUTME: Entry point: `just slides-fit` (this check alone; `just slides-fit device rooftop-basis` limits it to those pages) or `just test-all` (with the rest of the browser suite).
 import os
 import unittest
@@ -19,9 +19,20 @@ _SLIDE_OVERFLOW = """() => {
   if (over > 1) found.push('its content is ' + over + ' px taller than the slide (text, or a figure or demo kept at its floor)');
   const wide = body.scrollWidth - body.clientWidth;
   if (wide > 1) found.push('its content is ' + wide + ' px wider than the slide');
-  for (const box of body.querySelectorAll('.table-wrap, .math-display, pre')) {
-    if (box.scrollWidth > box.clientWidth + 1) found.push((box.matches('.table-wrap') ? 'a table' : box.matches('pre') ? 'a code block' : 'a formula')
+  for (const box of body.querySelectorAll('.table-wrap, pre')) {
+    if (box.scrollWidth > box.clientWidth + 1) found.push((box.matches('.table-wrap') ? 'a table' : 'a code block')
       + ' scrolls sideways by ' + (box.scrollWidth - box.clientWidth) + ' px');
+  }
+  for (const formula of body.querySelectorAll('.math-display')) {
+    const katex = formula.querySelector('.katex-display > .katex') || formula;
+    const wider = Math.ceil(katex.scrollWidth - body.clientWidth);
+    if (wider > 1) found.push('a formula is ' + wider + ' px wider than the slide: ' + (formula.querySelector('annotation') || formula).textContent.slice(0, 80));
+  }
+  for (const box of body.querySelectorAll('*')) {
+    const style = getComputedStyle(box);
+    const across = /auto|scroll/.test(style.overflowX) && box.scrollWidth > box.clientWidth + 1;
+    const down = /auto|scroll/.test(style.overflowY) && box.scrollHeight > box.clientHeight + 1;
+    if (across || down) found.push('a scroller shows ' + (across ? 'across' : 'down') + ' in ' + box.tagName.toLowerCase() + '.' + Array.from(box.classList).join('.'));
   }
   const strip = canvas.querySelector('.present-strip');
   if (strip && strip.scrollWidth > strip.clientWidth + 1) found.push('the strip over it is cut by ' + (strip.scrollWidth - strip.clientWidth) + ' px');
@@ -83,6 +94,23 @@ class SlidesFit(BrowserCase):
             problems += [f"data/deck.toml, the diagram of {page_id!r}: {problem}" for problem in self.page.evaluate(_LABEL_OVERFLOW)]
         print(f"\nslides-fit: {slide_count} slide(s) and {len(diagram_pages)} diagram(s) checked; {len(problems)} do(es) not fit")
         self.assertEqual(problems, [], "\nOn the 1600 × 900 canvas these do not fit:\n" + "\n".join(problems))
+
+    def test_every_formula_of_every_page_renders(self):
+        """Every `$…$` and `$$…$$` of every page (its head, slides, reference part and, on the deck's first page, the
+        diagrams) through KaTeX as the viewer sets it: a formula it rejects is named with its file, line and TeX."""
+        self.open()
+        problems = []
+        for page in self.graph["pages"]:
+            if _PAGES and page["id"] not in _PAGES:
+                continue
+            self.page.evaluate("(pageId) => WIKI.frame.go({ page: pageId })", page["id"])
+            self.page.wait_for_function("(pageId) => document.getElementById('page').dataset.page === pageId", arg=page["id"])
+            source = (build.ROOT / page["source"]).read_text(encoding="utf-8").split("\n")
+            for tex, message in self.page.evaluate("Array.from(document.querySelectorAll('#page .math-error')).map((error) => [error.textContent, error.title])"):
+                probe = tex.strip("$").strip()[:40]
+                line = next((number for number, text in enumerate(source, 1) if probe and probe in text), "?")
+                problems.append(f"{page['source']}:{line}: {tex.strip()}  ({message.strip().splitlines()[0]})")
+        self.assertEqual(problems, [], "\nKaTeX rejects these formulas:\n" + "\n".join(problems))
 
 
 if __name__ == "__main__":

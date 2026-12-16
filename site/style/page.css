@@ -41,10 +41,13 @@
   font-size: 0.85em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3);
 }
 .page-body .reference-break + .fold > h2 { margin-top: 0.4em; padding-top: 0; border-top: 0; }
-.math-display { overflow-x: auto; margin: 0.8em 0; }
+/* Maths is KaTeX's (vendor/katex/, Computer Modern), at the size where its x-height meets Noto Sans's (0.54 em
+   against 0.445 em, measured). A display equation too wide for the column scrolls sideways in its own box, never up and
+   down: the padding holds the glyphs that reach past their boxes (an integral, a tall fraction). */
+.katex { font-size: 1.21em; }
+.math-display { overflow-x: auto; overflow-y: hidden; margin: 0.8em 0; padding: 0.2em 0; }
+.math-display > .katex-display { margin: 0; }
 .math-error { color: var(--danger); }
-/* Chromium lays a square root out about 0.3 em wider than its bar, which reads as a stray space after it (√12 ) =). */
-msqrt { margin-inline-end: -0.3em; }
 /* A word and the script formula right after it (`K$^{-1}$`, markdown.js) never part at a line break. */
 .script-of-word { white-space: nowrap; }
 /* Nor does a formula and the punctuation mark right after it. */
@@ -134,7 +137,7 @@ msqrt { margin-inline-end: -0.3em; }
 
 /* ==== term cards (markdown.js): an equation over its legend, each term and its row in one colour ==== */
 
-/* The palette (tokens.css), handed out by order of first appearance: temml's \class{term term-<n>} on the term. */
+/* The palette (tokens.css), handed out by order of first appearance: KaTeX's \htmlClass{term term-<n>} on the term. */
 .term-1 { color: var(--term-1); }
 .term-2 { color: var(--term-2); }
 .term-3 { color: var(--term-3); }
