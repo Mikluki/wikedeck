@@ -31,7 +31,7 @@ _SLIDE_OVERFLOW = """() => {
 # What does not fit on the diagram on the canvas: a block's label wider or taller than its box, a quantity on an
 # arrow or a row's caption wider than its room, the diagram taller than the canvas leaves it.
 _LABEL_OVERFLOW = """() => {
-  const found = Array.from(document.querySelectorAll('#present .deck-block')).flatMap((block) => {
+  const found = Array.from(document.querySelectorAll('#present .deck-block:not(.shows)')).flatMap((block) => {
     const box = block.querySelector('.deck-block-box').getBBox();
     const label = block.querySelector('.deck-block-label').getBBox();
     return label.width > box.width - 8 || label.height > box.height - 8
@@ -41,8 +41,8 @@ _LABEL_OVERFLOW = """() => {
   for (const room of document.querySelectorAll('#present .deck-diagram foreignObject')) {
     const content = room.firstElementChild;
     if (content.scrollWidth > room.width.baseVal.value + 1) {
-      found.push((content.matches('.deck-carries') ? 'the quantity "' : 'the row caption "') + content.textContent + '" is '
-                 + content.scrollWidth + ' px wide in a room of ' + Math.round(room.width.baseVal.value));
+      const what = content.matches('.deck-carries') ? 'the quantity "' : content.matches('.deck-shows') ? 'the equation "' : 'the row caption "';
+      found.push(what + content.textContent + '" is ' + content.scrollWidth + ' px wide in a room of ' + Math.round(room.width.baseVal.value));
     }
   }
   const diagram = document.querySelector('#present .deck-diagram');

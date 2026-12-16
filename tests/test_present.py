@@ -1,4 +1,4 @@
-# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block, colours and a legend by group, quantities on the arrows, rows, a parent with no diagram), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
+# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block, colours and a legend by group, quantities on the arrows, rows, a parent with no diagram, an equation its blocks answer), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
 # ABOUTME: Entry point: `just test-all` (with the rest of the browser suite); under plain `just test` it skips.
 import unittest
 from pathlib import Path
@@ -156,7 +156,7 @@ class Present(BrowserCase):
         legend = self.page.locator("#present .deck-legend-name").all_text_contents()
         self.assertEqual(legend, ["Bits", "Timing", "opens a diagram"])  # declared order, then the stacked card (Sweep's)
         self.present("p=gibbs-sweep&s=diagram")
-        self.assertEqual(self.page.locator("#present .deck-legend-name").all_text_contents(), ["Timing"])  # Clock inherits it
+        self.assertEqual(self.page.locator("#present .deck-legend-name").count(), 0)  # one group (Clock inherits it), nothing stacked
         self.present("p=clock-tree&s=1")
         lit = self.page.evaluate("getComputedStyle(document.querySelector('#present .strip-block.lit')).borderBottomColor")
         self.assertEqual(lit, self.colour_of("term-2"))
@@ -492,6 +492,51 @@ class PresentRowsAndPlainParent(BrowserCase):
         self.assertEqual(self.hash(), "#p=gibbs-sweep&s=reference")
         self.present("p=gibbs-sweep&s=diagram")  # it has none to show
         self.assertEqual(self.hash(), "#p=gibbs-sweep&s=reference")
+
+
+
+class PresentEquationDiagram(BrowserCase):
+    """The fixture's deck with the sweep's diagram answering an equation: one block shows it, the clock takes one of
+    its terms, and the clock's row caption colours that term too."""
+
+    present, settled, press, hash, diagram_blocks, strip, colour_of = (Present.present, Present.settled, Present.press, Present.hash,
+                                                                         Present.diagram_blocks, Present.strip, Present.colour_of)
+
+    @classmethod
+    def data_root(cls, root: Path) -> Path:
+        shows = ("  [[blocks.blocks]]\n  label = \"Rule\"\n  page = \"berkeley-ref\"\n  shows = '\\term{field}{h_i}=\\term{weight}{J}\\,\\term{spin}{s}'\n\n"
+                 "  [[blocks.blocks]]\n  label = \"Clock\"\n  page = \"clock-tree\"\n  term = \"weight\"\n  row = 'How $\\term{weight}{J}$ is kept'\n")
+        deck = PRESENT_OVERRIDES["deck.toml"].replace('  [[blocks.blocks]]\n  label = "Clock"\n  page = "clock-tree"\n', shows)
+        return write_data(root, {**PRESENT_OVERRIDES, "deck.toml": deck, "demos/share.html": tall_demo(DEMO_HEIGHT)})
+
+    def test_the_equation_spans_the_top_and_its_answers_take_its_terms_colours(self):
+        self.present("p=gibbs-sweep&s=diagram")
+        layout = self.page.evaluate("""(() => {
+            const box = (block) => document.querySelector('#present .deck-block[aria-label="' + block + '"] .deck-block-box').getBBox();
+            const rule = box('Rule'), clock = box('Clock');
+            const terms = Array.from(document.querySelectorAll('#present .deck-shows .term')).map((term) => [term.getAttribute('class'), getComputedStyle(term).color]);
+            return { ruleAbove: rule.y + rule.height <= clock.y, ruleSpans: rule.x <= clock.x && rule.x + rule.width >= clock.x + clock.width, terms: terms,
+                     clockStroke: getComputedStyle(document.querySelector('#present .deck-block[aria-label="Clock"] .deck-block-box')).stroke,
+                     caption: Array.from(document.querySelectorAll('#present .deck-row-caption .term')).map((term) => getComputedStyle(term).color),
+                     ruleLabel: document.querySelectorAll('#present .deck-block[aria-label="Rule"] .deck-block-label').length,
+                     elbows: document.querySelectorAll('#present .deck-elbow').length }; })()""")
+        self.assertTrue(layout["ruleAbove"] and layout["ruleSpans"], layout)
+        self.assertEqual([classes for classes, _ in layout["terms"]], ["term term-1", "term term-2", "term term-3"])
+        self.assertEqual(layout["clockStroke"], self.colour_of("term-2"))            # the weight's colour, not the group's
+        self.assertEqual(layout["caption"], [self.colour_of("term-2")])
+        self.assertEqual((layout["ruleLabel"], layout["elbows"]), (0, 0))
+        self.assertEqual(self.page.locator("#present .deck-legend-name").count(), 0)
+
+    def test_the_equation_block_is_walked_and_clicked_like_any(self):
+        self.present("p=gibbs-sweep&s=diagram")
+        self.press("ArrowRight")
+        self.assertEqual(self.hash(), "#p=berkeley-ref&s=reference")
+        self.present("p=gibbs-sweep&s=diagram")
+        self.page.click('#present .deck-block[aria-label="Rule"]')
+        self.settled()
+        self.assertEqual(self.hash(), "#p=berkeley-ref&s=reference")
+        self.present("p=clock-tree&s=1")
+        self.assertEqual(self.strip()["blocks"], ["Rule~", "Clock*"])  # the strip keeps the label (Rule visited: dimmed)
 
 
 if __name__ == "__main__":

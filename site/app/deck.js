@@ -10,12 +10,12 @@
 
   let nodeByPage = {};
 
-  // A node: { id, label, page, group, carries, row, diagram, returns, parent, blocks }; the root's label is its
+  // A node: { id, label, page, group, carries, row, shows, term, diagram, returns, parent, blocks }; the root's label is its
   // diagram's name. `id` names the node in a stop and the address: its page, or for a block with no page its label's
   // slug (the build's). `group` is resolved by the build (inherited from the parent when the block names none).
   function adopt(entry, parent) {
     const node = { id: entry.id || entry.page, label: entry.label || entry.diagram, page: entry.page || null, group: entry.group || null,
-      carries: entry.carries || null, row: entry.row || null, diagram: entry.diagram || null,
+      carries: entry.carries || null, row: entry.row || null, shows: entry.shows || null, term: entry.term || null, diagram: entry.diagram || null,
       returns: Boolean(entry.returns), parent: parent, blocks: [] };
     nodeByPage[node.id] = node;
     node.blocks = (entry.blocks || []).map((block) => adopt(block, node));
@@ -80,27 +80,36 @@
   // an optional title; the blocks left to right, an arrow between each two, in rows when they name one (consecutive
   // blocks with one caption: the caption over the row, the rows top to bottom, a quiet elbow from the end of each to
   // the start of the next); a `returns` block under the row, an arrow down from the last block into it and one from it
-  // up into the first. What a block carries is written on its outgoing arrow, which grows to hold it. A block's group
-  // gives its colour; a block with a diagram of its own has a second card behind it. A legend line under it all names
-  // the groups the diagram shows, and the stacked card when there is one.
+  // up into the first. What a block carries is written over its outgoing arrow at the size of the labels, and the
+  // arrow grows to hold it. A block's group gives its colour; a block with a diagram of its own has a second card
+  // behind it. A legend line under it all names the groups the diagram shows when there are two or more, and the
+  // stacked card when there is one.
+  //
+  // A block that `shows` an equation is drawn instead as one wide box across the top, holding the equation, its
+  // terms coloured as on a term card. The other blocks then answer it: a block naming a `term` takes that term's
+  // colour, any other is neutral, a row caption colours its terms alike, and the rows stand side by side as parallel
+  // answers, with no elbow between them.
   deck.DIAGRAM_WIDTH = 1600;
-  const SIDE = 80;
+  const SIDE = 64;
   const BLOCK_HEIGHT = 150;
   const ROW_BLOCK_HEIGHT = 96;
+  const SHOWS_HEIGHT = 128;
+  const SHOWS_GAP = 30;
+  const SHOWS_FONT = 42;
   const TITLE_HEIGHT = 96;
   const CAPTION_HEIGHT = 42;
   const ROW_GAP = 40;
   const RETURN_DROP = 110;
   const STACK_OFFSET = 10;
-  const CARRIES_PAD = 22;
-  const CARRIES_HEIGHT = 40;
+  const CARRIES_PAD = 28;
   const LEGEND_GAP = 58;
   const MEASURE_SIZE = 100;
   let diagramCount = 0;
 
-  // The width of `html` set in `className` (present.css), in px, unscaled: laid out once, out of sight.
-  function measure(html, className) {
-    const probe = frame.el('span', { class: 'deck-measure ' + className, html: html });
+  // The width of `html` set in `className` (present.css), in px at `fontSize` (else the class's), unscaled: laid out
+  // once, out of sight.
+  function measure(html, className, fontSize) {
+    const probe = frame.el('span', { class: 'deck-measure ' + className, html: html, style: fontSize ? { 'font-size': fontSize + 'px' } : null });
     document.body.appendChild(probe);
     const width = probe.offsetWidth;
     probe.remove();
@@ -119,8 +128,9 @@
     return lines;
   }
 
-  const foreign = (x, y, width, height, className, html) =>
-    svg('foreignObject', { x: x, y: y, width: width, height: height }, frame.el('div', { class: className, html: html }));
+  const foreign = (x, y, width, height, className, html, fontSize) =>
+    svg('foreignObject', { x: x, y: y, width: width, height: height },
+      frame.el('div', { class: className, html: html, style: fontSize ? { 'font-size': fontSize + 'px', 'line-height': height + 'px' } : null }));
 
   // `options`: `title` (text over the diagram, or none), `lit` (the id of the block to light, or none),
   // `dimmed(block)` (true: drawn faint, a block already visited), `onPick(block)` (a click, or Enter on the
@@ -128,7 +138,9 @@
   deck.diagram = function (node, options) {
     const settings = options || {};
     const width = deck.DIAGRAM_WIDTH;
-    const chain = node.blocks.filter((block) => !block.returns);
+    const showing = node.blocks.find((block) => block.shows) || null;
+    const equation = showing ? WIKI.markdown.termEquation(showing.shows) : null;
+    const chain = node.blocks.filter((block) => !block.returns && !block.shows);
     const returning = node.blocks.find((block) => block.returns) || null;
     const rowed = chain.some((block) => block.row);
     const rows = [];
@@ -138,37 +150,50 @@
       else rows.push({ caption: block.row, blocks: [block] });
     }
     const blockHeight = rowed ? ROW_BLOCK_HEIGHT : BLOCK_HEIGHT;
+    const colourOf = (block) => (equation ? (block.term && equation.colours[block.term] ? 'var(--term-' + equation.colours[block.term] + ')' : null)
+      : deck.groupColour(block.group)) || 'var(--ink-2)';
     const carriesHtml = (block) => WIKI.markdown.mathHtml('$' + block.carries + '$');
-    const carriesWidth = new Map(node.blocks.map((block) => [block, block.carries ? measure(carriesHtml(block), 'deck-carries') : 0]));
+    const carriesAtMeasure = new Map(node.blocks.map((block) => [block, block.carries ? measure(carriesHtml(block), 'deck-carries', MEASURE_SIZE) : 0]));
     const minimumGap = rowed ? 48 : chain.length > 5 ? 40 : 84;
-    const gapAfter = (block) => Math.max(minimumGap, carriesWidth.get(block) + 2 * CARRIES_PAD);
-    const rowGaps = rows.map((row) => row.blocks.slice(0, -1).reduce((sum, block) => sum + gapAfter(block), 0));
-    const blockWidth = Math.min(rowed ? 340 : 300, ...rows.map((row, index) => (width - 2 * SIDE - rowGaps[index]) / row.blocks.length));
-    const left = (width - Math.max(...rows.map((row, index) => row.blocks.length * blockWidth + rowGaps[index]))) / 2;
-    // One size for every label of the diagram, small enough that the longest word of each fits its box.
+    const labelled = node.blocks.filter((block) => !block.shows);
+    // The label size and the box width hang on each other through the arrows, which carry quantities at the label
+    // size: settle them in a few rounds, the size only ever shrinking.
+    let fontSize = rowed ? 30 : 33;
+    let blockWidth = 0;
+    let gapAfter = null;
+    let rowGaps = [];
+    for (let round = 0; round < 4; round++) {
+      const size = fontSize;
+      gapAfter = (block) => Math.max(minimumGap, (carriesAtMeasure.get(block) * size) / MEASURE_SIZE + 2 * CARRIES_PAD);
+      rowGaps = rows.map((row) => row.blocks.slice(0, -1).reduce((sum, block) => sum + gapAfter(block), 0));
+      blockWidth = Math.min(rowed ? 340 : 300, ...rows.map((row, index) => (width - 2 * SIDE - rowGaps[index]) / row.blocks.length));
+      fontSize = Math.min(fontSize, ...labelled.map((block) => Math.min(...block.label.split(/\s+/).map((word) => ((blockWidth - 28) * MEASURE_SIZE) / Math.max(1, textWidth(word, MEASURE_SIZE))))));
+    }
     const room = blockWidth - 28;
-    const fontSize = Math.min(rowed ? 30 : 33, ...node.blocks.map((block) => Math.min(...block.label.split(/\s+/).map((word) => (room * MEASURE_SIZE) / Math.max(1, textWidth(word, MEASURE_SIZE))))));
+    const carriesWidth = (block) => (carriesAtMeasure.get(block) * fontSize) / MEASURE_SIZE;
+    const carriesHeight = Math.round(fontSize * 1.5);
+    // An equation spans the rows, and is never narrower than it needs at its full size.
+    const shownWidth = equation ? measure(equation.html, 'deck-shows', SHOWS_FONT) : 0;
+    const rowWidth = Math.max(Math.min(width - 2 * SIDE, shownWidth + 120), ...rows.map((row, index) => row.blocks.length * blockWidth + rowGaps[index]));
+    const left = (width - rowWidth) / 2;
     const markerId = 'deck-arrowhead-' + (++diagramCount);
     const arrow = (pathData, className) => svg('path', { class: className || 'deck-arrow', d: pathData, 'marker-end': 'url(#' + markerId + ')' });
     const parts = [svg('defs', null, svg('marker', { id: markerId, viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '6', markerHeight: '6', orient: 'auto-start-reverse' },
       svg('path', { class: 'deck-arrowhead', d: 'M0,0 L10,5 L0,10 z' })))];
     const blockGroups = [];
 
-    function blockGroup(block, blockLeft, top) {
+    function blockGroup(block, blockLeft, top, boxWidth, boxHeight, inside) {
       const page = model.page(block.page);
-      const lines = labelLines(block.label, fontSize, room);
-      const lineHeight = fontSize * 1.18;
-      const centreX = blockLeft + blockWidth / 2;
-      const firstBaseline = top + blockHeight / 2 - ((lines.length - 1) * lineHeight) / 2 + fontSize * 0.35;
       const classes = ['deck-block'];
       if (block.diagram) classes.push('has-diagram');
+      if (block.shows) classes.push('shows');
       if (!page && block.page) classes.push('missing');
       if (settings.lit === block.id) classes.push('lit');
       else if (settings.dimmed && settings.dimmed(block)) classes.push('dimmed');
       const pick = () => settings.onPick && settings.onPick(block);
       blockGroups.push(svg('g', {
         class: classes.join(' '), tabindex: settings.onPick ? '0' : null, role: settings.onPick ? 'button' : null,
-        'aria-label': block.label, 'data-block': block.id, style: { '--group': deck.groupColour(block.group) || 'var(--ink-2)' },
+        'aria-label': block.label, 'data-block': block.id, style: { '--group': block.shows ? 'var(--ink-2)' : colourOf(block) },
         onclick: pick,
         onkeydown: (event) => {
           if (event.key !== 'Enter') return;
@@ -176,32 +201,44 @@
           pick();
         }
       }, [
-        block.diagram ? svg('rect', { class: 'deck-block-behind', x: blockLeft + STACK_OFFSET, y: top + STACK_OFFSET, width: blockWidth, height: blockHeight, rx: 16 }) : null,
-        svg('rect', { class: 'deck-block-box', x: blockLeft, y: top, width: blockWidth, height: blockHeight, rx: 16 }),
-        svg('text', { class: 'deck-block-label', 'font-size': fontSize, 'text-anchor': 'middle' },
-          lines.map((line, index) => svg('tspan', { x: centreX, y: firstBaseline + index * lineHeight, text: line }))),
+        block.diagram ? svg('rect', { class: 'deck-block-behind', x: blockLeft + STACK_OFFSET, y: top + STACK_OFFSET, width: boxWidth, height: boxHeight, rx: 16 }) : null,
+        svg('rect', { class: 'deck-block-box', x: blockLeft, y: top, width: boxWidth, height: boxHeight, rx: 16 }),
+        inside,
         svg('title', { text: page ? model.plainText(page.title) : block.page ? 'No page ' + block.page : block.diagram ? deck.diagramTitle(block) : block.label })
       ]));
     }
 
+    function labelledBlock(block, blockLeft, top) {
+      const lines = labelLines(block.label, fontSize, room);
+      const lineHeight = fontSize * 1.18;
+      const firstBaseline = top + blockHeight / 2 - ((lines.length - 1) * lineHeight) / 2 + fontSize * 0.35;
+      blockGroup(block, blockLeft, top, blockWidth, blockHeight, svg('text', { class: 'deck-block-label', 'font-size': fontSize, 'text-anchor': 'middle' },
+        lines.map((line, index) => svg('tspan', { x: blockLeft + blockWidth / 2, y: firstBaseline + index * lineHeight, text: line }))));
+    }
+
     // What `block` carries, centred over the stretch of arrow from x `from` to `to` at height `lineY`.
     const carriesOver = (block, from, to, lineY) => block.carries &&
-      parts.push(foreign((from + to) / 2 - carriesWidth.get(block) / 2 - 4, lineY - CARRIES_HEIGHT - 4, carriesWidth.get(block) + 8, CARRIES_HEIGHT, 'deck-carries', carriesHtml(block)));
+      parts.push(foreign((from + to) / 2 - carriesWidth(block) / 2 - 4, lineY - carriesHeight - 2, carriesWidth(block) + 8, carriesHeight, 'deck-carries', carriesHtml(block), fontSize));
 
     if (settings.title) parts.push(svg('text', { class: 'deck-title', x: left, y: 48, text: settings.title.toUpperCase() }));
     let y = settings.title ? TITLE_HEIGHT : 16;
+    if (showing) {
+      const size = Math.min(SHOWS_FONT, (SHOWS_FONT * (rowWidth - 60)) / Math.max(1, shownWidth));
+      blockGroup(showing, left, y, rowWidth, SHOWS_HEIGHT, foreign(left, y, rowWidth, SHOWS_HEIGHT, 'deck-shows', equation.html, size));
+      y += SHOWS_HEIGHT + SHOWS_GAP;
+    }
+    const captionHtml = (caption) => WIKI.markdown.inline(caption, null, equation ? equation.colours : null);
     rows.forEach((row, rowIndex) => {
       if (row.caption) {
-        parts.push(foreign(left, y, width - left - SIDE / 2, CAPTION_HEIGHT, 'deck-row-caption', WIKI.markdown.inline(row.caption, null)));
+        parts.push(foreign(left, y, width - left - SIDE / 2, CAPTION_HEIGHT, 'deck-row-caption', captionHtml(row.caption)));
         y += CAPTION_HEIGHT;
       }
-      row.top = y;
       row.middle = y + blockHeight / 2;
       row.lefts = [];
       let x = left;
       row.blocks.forEach((block, index) => {
         row.lefts.push(x);
-        blockGroup(block, x, y);
+        labelledBlock(block, x, y);
         if (index < row.blocks.length - 1) {
           const next = x + blockWidth + gapAfter(block);
           parts.push(arrow('M' + (x + blockWidth + 10) + ',' + row.middle + ' H' + (next - 12)));
@@ -213,19 +250,22 @@
       y = row.bottom;
       if (rowIndex < rows.length - 1) y += ROW_GAP;
     });
-    rows.slice(0, -1).forEach((row, rowIndex) => {
-      const next = rows[rowIndex + 1];
-      const last = row.blocks[row.blocks.length - 1];
-      const lastCentre = row.lefts[row.lefts.length - 1] + blockWidth / 2;
-      const turn = row.bottom + ROW_GAP / 2;
-      parts.push(arrow('M' + lastCentre + ',' + (row.bottom + 6) + ' V' + turn + ' H' + (left - 30) + ' V' + next.middle + ' H' + (left - 12), 'deck-arrow deck-elbow'));
-      if (last.carries) parts.push(foreign(lastCentre + 12, row.bottom, carriesWidth.get(last) + 8, CARRIES_HEIGHT, 'deck-carries', carriesHtml(last)));
-    });
+    // Rows in order: an elbow from the end of each to the start of the next; rows answering an equation stand apart.
+    if (!showing) {
+      rows.slice(0, -1).forEach((row, rowIndex) => {
+        const next = rows[rowIndex + 1];
+        const last = row.blocks[row.blocks.length - 1];
+        const lastCentre = row.lefts[row.lefts.length - 1] + blockWidth / 2;
+        const turn = row.bottom + ROW_GAP / 2;
+        parts.push(arrow('M' + lastCentre + ',' + (row.bottom + 6) + ' V' + turn + ' H' + (left - 30) + ' V' + next.middle + ' H' + (left - 12), 'deck-arrow deck-elbow'));
+        if (last.carries) parts.push(foreign(lastCentre + 12, row.bottom, carriesWidth(last) + 8, carriesHeight, 'deck-carries', carriesHtml(last), fontSize));
+      });
+    }
     let bottom = y;
     if (returning) {
       const row = rows[0];
       const lastBlock = row.blocks[row.blocks.length - 1];
-      const returnTop = row.bottom + RETURN_DROP;
+      const returnTop = row.bottom + Math.max(RETURN_DROP, carriesHeight + 60);
       const returnLeft = (width - blockWidth) / 2;
       const returnMiddle = returnTop + blockHeight / 2;
       const firstCentre = row.lefts[0] + blockWidth / 2;
@@ -233,18 +273,19 @@
       parts.push(arrow('M' + lastCentre + ',' + (row.bottom + STACK_OFFSET + 8) + ' V' + returnMiddle + ' H' + (returnLeft + blockWidth + 14)));
       parts.push(arrow('M' + (returnLeft - 8) + ',' + returnMiddle + ' H' + firstCentre + ' V' + (row.bottom + 14)));
       if (lastBlock.carries) {
-        parts.push(foreign(lastCentre + 14, (row.bottom + returnMiddle) / 2 - CARRIES_HEIGHT / 2, carriesWidth.get(lastBlock) + 8, CARRIES_HEIGHT, 'deck-carries deck-carries-beside', carriesHtml(lastBlock)));
+        parts.push(foreign(lastCentre + 14, (row.bottom + returnMiddle) / 2 - carriesHeight / 2, carriesWidth(lastBlock) + 8, carriesHeight, 'deck-carries deck-carries-beside', carriesHtml(lastBlock), fontSize));
       }
       carriesOver(returning, firstCentre, returnLeft, returnMiddle);
-      blockGroup(returning, returnLeft, returnTop);
+      labelledBlock(returning, returnLeft, returnTop);
       bottom = returnTop + blockHeight;
     }
     bottom += STACK_OFFSET;
 
-    // The legend: the groups this diagram shows, in their declared order, then the stacked card if it has one.
-    const shownGroups = deck.groups.filter((group) => node.blocks.some((block) => block.group === group.key));
+    // The legend: the groups this diagram shows, in their declared order, when it shows two or more (an equation's
+    // diagram is coloured by its terms, so none), then the stacked card if it has one.
+    const shownGroups = equation ? [] : deck.groups.filter((group) => node.blocks.some((block) => block.group === group.key));
     const stacked = node.blocks.some((block) => block.diagram);
-    if (shownGroups.length || stacked) {
+    if (shownGroups.length > 1 || stacked) {
       const baseline = bottom + LEGEND_GAP;
       let x = left;
       const entry = (swatch, name) => {
