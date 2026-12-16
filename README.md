@@ -38,7 +38,8 @@ dist/                     wiki.html, one self-contained file (build.py --bundle)
 
 `site/index.html` opens straight from disk after a build (it loads `data/graph.js`), on the
 `[meta] landing` page if the schema names one.
-Python 3.11+, standard library only; no npm, no bundler.
+Python 3.11+, standard library only; no npm, no bundler. The viewer's vendored code, marked and
+KaTeX (`site/vendor/`, each with its licence), loads from disk.
 
 ## Commands
 
@@ -133,7 +134,9 @@ Markdown (GitHub-flavoured: tables, lists, code fences, emphasis) after the fron
   table a heading above it, so quick-open reaches it, and state the units (in the header or the
   heading).
 - **Math.** LaTeX in every field: `$…$` (inline) and, in the body, `$$…$$` (display); `\$` is
-  a dollar sign. Text stays text: dashes, ×, ~, µ and accented names are fine as they are. An
+  a dollar sign. KaTeX sets it (vendored, its fonts in the bundle), by LaTeX's rules strictly: a
+  formula KaTeX rejects, or reads only by bending them (`\text{µm}`: write `\mu\text{m}`), shows
+  in red as its source, and `just slides-fit` names its file and line. Text stays text: dashes, ×, ~, µ and accented names are fine as they are. An
   exponent, a subscript, ≥ or a variable is math: `$n$` cities, `$n^2$` spins, `$J_{ij}$`,
   `µm$^2$`. A product of numbers is text with ×, `16 × 16`; `$\times$` only inside a formula.
   A `$` that opens no formula, a `^` or a subscript `_` (`J_ij`) outside math, a Unicode
@@ -326,12 +329,15 @@ Write TeX in single quotes (a TOML literal string), so a backslash stays one.
 
 **Drawing.** A diagram runs left to right. A block's colour is its group's: the term palette
 (`--term-1` to `--term-6`) in the order `[groups]` declares them, six at most; a block in no group is
-neutral ink. A block with a diagram of its own is drawn as a stack of two cards. What a block
+neutral ink. Every block is one plain box: where a click or the walk leads is the presenter's
+business, and the diagram does not draw it. What a block
 `carries` is written on its outgoing arrow at the size of the labels, and the arrow grows to hold it;
 on a returning block, on the arrow back to the first. Blocks that name a `row` caption are laid out in rows: the caption over the row,
 the rows top to bottom, a quiet elbow from the end of each to the start of the next (a list with rows
-has no returning block). A legend line under a diagram names its groups when it shows two or more,
-and "opens a diagram" when it holds a stacked block; otherwise there is none.
+has no returning block). A legend line under a diagram names its groups when it shows two or more;
+otherwise there is none. A block with neither `page` nor `blocks` is a placeholder, a station not
+built yet: drawn in its group's colour with a dashed frame and a faint label, its `carries` still on
+its arrow, but neither clicked nor walked, and left out of the strip; `returns` works on one.
 
 **An equation and its answers.** One block of a list may `shows` an equation (display TeX with
 `\term{key}{…}`, no `$$`): its diagram draws that equation, in a wide box across the top, its terms
