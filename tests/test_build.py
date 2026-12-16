@@ -179,13 +179,12 @@ class Deck(_Fixture):
     def test_the_deck_as_graph_json_carries_it_with_notes_for_pages_without_slides(self):
         graph, errors = self.build({"deck.toml": DECK})
         self.assertEqual(list(errors), [])
-        plain = {"carries": None, "row": None, "shows": None, "term": None, "diagram": None, "returns": False, "blocks": []}
-        self.assertEqual(graph["deck"], {"id": "first-argument", "page": "first-argument", "diagram": "Fixture chain",
-            "groups": [{"key": "bits", "name": "Bits"}, {"key": "time", "name": "Timing"}], "blocks": [
-            {**plain, "id": "p-bit-array", "label": "Array", "page": "p-bit-array", "group": "bits", "carries": "s_i"},
-            {**plain, "id": "gibbs-sweep", "label": "Sweep", "page": "gibbs-sweep", "group": "time", "carries": "h_i", "diagram": "Inside the sweep",
-             "blocks": [{**plain, "id": "clock-tree", "label": "Clock", "page": "clock-tree", "group": "time"}]},  # inherited
-            {**plain, "id": "open-question", "label": "Question", "page": "open-question", "group": None, "returns": True}]})
+        plain = {"carries": None, "row": None, "group": None, "shows": None, "term": None, "diagram": None, "returns": False, "blocks": []}
+        self.assertEqual(graph["deck"], {"id": "first-argument", "page": "first-argument", "diagram": "Fixture chain", "blocks": [
+            {**plain, "id": "p-bit-array", "label": "Array", "page": "p-bit-array", "carries": "s_i"},
+            {**plain, "id": "gibbs-sweep", "label": "Sweep", "page": "gibbs-sweep", "carries": "h_i", "diagram": "Inside the sweep",
+             "blocks": [{**plain, "id": "clock-tree", "label": "Clock", "page": "clock-tree"}]},
+            {**plain, "id": "open-question", "label": "Question", "page": "open-question", "returns": True}]})
         self.assertIn("data/deck.toml: block 'Array': page 'p-bit-array' has no slides yet; present mode shows its reference part", errors.notes)
         self.assertIn("data/deck.toml: block 'Sweep': page 'gibbs-sweep' has no slides yet; present mode shows only its diagram", errors.notes)
 
@@ -204,10 +203,10 @@ class Deck(_Fixture):
 
     def test_a_block_with_blocks_and_no_diagram_is_a_plain_box_and_rows_are_captions(self):
         graph, errors = self.build({"deck.toml": DECK.replace('diagram = "Inside the sweep"\n', '').replace(
-            'label = "Clock"\n  page = "clock-tree"', 'label = "Clock"\n  page = "clock-tree"\n  row = "The $h_i$ in time"\n  group = "bits"')})
+            'label = "Clock"\n  page = "clock-tree"', 'label = "Clock"\n  page = "clock-tree"\n  row = "The $h_i$ in time"')})
         self.assertEqual(list(errors), [])
         sweep = graph["deck"]["blocks"][1]
-        self.assertEqual((sweep["diagram"], sweep["blocks"][0]["row"], sweep["blocks"][0]["group"]), (None, "The $h_i$ in time", "bits"))
+        self.assertEqual((sweep["diagram"], sweep["blocks"][0]["row"]), (None, "The $h_i$ in time"))
 
     def test_a_block_may_show_an_equation_whose_terms_its_siblings_and_their_captions_take(self):
         shows = ("  [[blocks.blocks]]\n  label = \"Rule\"\n  page = \"berkeley-ref\"\n  shows = '\\term{field}{h_i}=\\term{weight}{J}s'\n\n"
@@ -222,6 +221,28 @@ class Deck(_Fixture):
         self.assertFails({"deck.toml": deck.replace("is kept'", "is kept'\n  shows = 'x'")}, "a block that shows an equation spans its diagram; drop its row")
         self.assertFails({"deck.toml": deck.replace("shows = '\\term", "shows = '$\\term")}, "shows is TeX already")
 
+    def test_a_group_is_consecutive_blocks_of_one_row_drawn_in_one_frame(self):
+        chain = ('page = "first-argument"\ndiagram = "Chain"\n\n'
+                 '[[blocks]]\nlabel = "Array"\npage = "p-bit-array"\ngroup = "Solver"\n\n'
+                 '[[blocks]]\nlabel = "Sweep"\npage = "gibbs-sweep"\ngroup = "Solver"\n\n'
+                 '[[blocks]]\nlabel = "Clock"\npage = "clock-tree"\n\n'
+                 '[[blocks]]\nlabel = "Question"\npage = "open-question"\nreturns = true\n')
+        graph, errors = self.build({"deck.toml": chain})
+        self.assertEqual(list(errors), [])
+        self.assertEqual([block["group"] for block in graph["deck"]["blocks"]], ["Solver", "Solver", None, None])
+        self.assertFails({"deck.toml": chain.replace('label = "Sweep"\npage = "gibbs-sweep"\ngroup = "Solver"\n', 'label = "Sweep"\npage = "gibbs-sweep"\n')
+                          .replace('label = "Clock"\npage = "clock-tree"\n', 'label = "Clock"\npage = "clock-tree"\ngroup = "Solver"\n')},
+                         "block 'Clock': group 'Solver' is drawn as one frame, so its blocks follow one another")
+        self.assertFails({"deck.toml": chain.replace('group = "Solver"\n\n[[blocks]]\nlabel = "Sweep"', 'group = "Solver"\nrow = "First"\n\n[[blocks]]\nlabel = "Sweep"')
+                          .replace('returns = true\n', '')},
+                         "block 'Sweep': group 'Solver' spans two rows; a frame holds blocks of one row")
+        self.assertFails({"deck.toml": chain.replace('returns = true\n', 'returns = true\ngroup = "Solver"\n')},
+                         "block 'Question': a returning block is drawn under its list, alone; drop its group")
+        self.assertFails({"deck.toml": chain.replace('group = "Solver"\n\n[[blocks]]\nlabel = "Clock"', 'group = "Solver"\n\n[[blocks]]\nlabel = "Clock"').replace(
+            'label = "Array"\npage = "p-bit-array"\ngroup = "Solver"\n', 'label = "Array"\npage = "p-bit-array"\ngroup = "Solver"\nshows = \'\\term{x}{x}\'\n')},
+                         "block 'Array': a block that shows an equation spans its diagram; drop its group")
+        self.assertFails({"deck.toml": chain.replace('group = "Solver"', 'group = ""', 1)}, "block 'Array': group is one line of text")
+
     def test_a_missing_page_is_a_note(self):
         graph, errors = self.build({"deck.toml": DECK.replace('page = "clock-tree"', 'page = "clock-face"')})
         self.assertEqual(list(errors), [])
@@ -234,9 +255,6 @@ class Deck(_Fixture):
         self.assertFails(deck('label = "Array"', 'label = "The whole array of bits"'), "block 'The whole array of bits': a label is at most 3 words")
         self.assertFails(deck('page = "clock-tree"', 'page = "p-bit-array"'),
                          "block 'Clock': page 'p-bit-array' is in the deck already (block 'Array')")
-        self.assertFails(deck('group = "bits"', 'group = "light"'), "block 'Array': group = 'light' is not a key of [groups] (bits, time)")
-        self.assertFails(deck('time = "Timing"', 'time = "Timing"\n' + "".join(f'g{index} = "G{index}"\n' for index in range(5))),
-                         "[groups] declares 7 groups")
         self.assertFails(deck("carries = 's_i'", "carries = '$s_i$'"), "block 'Array': carries is TeX already; write it without $")
         self.assertFails(deck('label = "Clock"\n  page = "clock-tree"', 'label = "Clock"\n  page = "clock-tree"\n  row = "Its J_ij"'),
                          "block 'Clock': row: a subscript _ outside $…$")

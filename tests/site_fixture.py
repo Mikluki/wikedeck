@@ -198,24 +198,18 @@ Nothing yet.
 }
 
 # The talk's map over the fixture: a top diagram of three blocks, the last returning, the middle one holding one block;
-# two groups (the returning block in none, the held block inheriting its parent's), two blocks saying what they carry.
+# two blocks saying what they carry.
 DECK = """page = "first-argument"
 diagram = "Fixture chain"
-
-[groups]
-bits = "Bits"
-time = "Timing"
 
 [[blocks]]
 label = "Array"
 page = "p-bit-array"
-group = "bits"
 carries = 's_i'
 
 [[blocks]]
 label = "Sweep"
 page = "gibbs-sweep"
-group = "time"
 diagram = "Inside the sweep"
 carries = 'h_i'
 
@@ -282,8 +276,9 @@ The heat equation in words.
 
 # For present mode, with DECK: the array in two slides (the first with no heading of its own, a link to a page with no
 # slides) and a reference part; the clock in one slide holding a demo taller than the canvas and a link to a slide's
-# heading; the chip's page long enough above its heading that the canvas must scroll to it; TABLE_SLIDES; TERM_CARD. The talk's path: the top diagram, the array's two slides, the sweep's diagram, the clock's slide, the
-# question's reference part.
+# heading; the chip's page long enough above its heading that the canvas must scroll to it; TABLE_SLIDES; TERM_CARD. The talk's path: the top diagram, the array's two slides, the top diagram
+# again lit on the sweep, the sweep's diagram, the clock's slide, the top diagram again lit on the question, the question's
+# reference part.
 PRESENT_OVERRIDES = {
     "deck.toml": DECK,
     "pages/hardware/p-bit-array.md": PAGES["pages/hardware/p-bit-array.md"].replace(

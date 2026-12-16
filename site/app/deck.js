@@ -1,5 +1,5 @@
-// ABOUTME: The talk's map (graph.json `deck`, from data/deck.toml): its tree of blocks with their parents and groups; the talk's path, the tree depth first (a block with a diagram shows it, then its page's slides, or its reference part while it has none, then each of its blocks); and a diagram, drawn from one block's blocks as SVG: rows left to right stacked top to bottom, what each block carries on its outgoing arrow, colour by group, a legend line of the groups; a block with neither page nor blocks a placeholder, drawn dashed and never walked.
-// ABOUTME: Entry point: VIEWER.deck.build() once after the model; .root (null with no deck), .path (stops { page, slide }: `page` a block's id, its page or, for a block with no page, its label's slug), .nodeOf(id), .stopIndex(stop), .lastStopIndex(node), .ancestors(node), .blocksAbove(node), .diagramTitle(node), .holds(node, stop), .isPlaceholder(node), .firstStop(node), .groupColour(key), .diagram(node, options).
+// ABOUTME: The talk's map (graph.json `deck`, from data/deck.toml): its tree of blocks with their parents; the talk's path, the tree depth first (a block with a diagram shows it, then its page's slides, or its reference part while it has none, then each of its blocks), the top diagram shown again before each of its blocks after the first, lit on the block entered; and a diagram, drawn from one block's blocks as SVG: plain boxes in rows left to right stacked top to bottom, what each block carries on its outgoing arrow, a group's blocks inside one named frame, the lit block marked; the title is the caller's; a block with neither page nor blocks a placeholder, drawn dashed and never walked.
+// ABOUTME: Entry point: VIEWER.deck.build() once after the model; .root (null with no deck), .path (stops { page, slide, lit }: `page` a block's id, its page or, for a block with no page, its label's slug; `lit` only on the top diagram shown again, the id of the block it enters), .nodeOf(id), .stopIndex(stop), .branchOf(stop), .ancestors(node), .blocksAbove(node), .diagramTitle(node), .holds(node, stop), .isPlaceholder(node), .firstStop(node), .diagram(node, options).
 (function () {
   'use strict';
   const VIEWER = window.VIEWER;
@@ -10,12 +10,12 @@
 
   let nodeByPage = {};
 
-  // A node: { id, label, page, group, carries, row, shows, term, diagram, returns, parent, blocks }; the root's label is its
+  // A node: { id, label, page, carries, row, group, shows, term, diagram, returns, parent, blocks }; the root's label is its
   // diagram's name. `id` names the node in a stop and the address: its page, or for a block with no page its label's
-  // slug (the build's). `group` is resolved by the build (inherited from the parent when the block names none).
+  // slug (the build's).
   function adopt(entry, parent) {
-    const node = { id: entry.id || entry.page, label: entry.label || entry.diagram, page: entry.page || null, group: entry.group || null,
-      carries: entry.carries || null, row: entry.row || null, shows: entry.shows || null, term: entry.term || null, diagram: entry.diagram || null,
+    const node = { id: entry.id || entry.page, label: entry.label || entry.diagram, page: entry.page || null,
+      carries: entry.carries || null, row: entry.row || null, group: entry.group || null, shows: entry.shows || null, term: entry.term || null, diagram: entry.diagram || null,
       returns: Boolean(entry.returns), parent: parent, blocks: [] };
     nodeByPage[node.id] = node;
     node.blocks = (entry.blocks || []).map((block) => adopt(block, node));
@@ -35,30 +35,45 @@
 
   const pathFrom = (node) => ownStops(node).concat(...node.blocks.map(pathFrom));
 
+  // The talk's path: the root's own stops, then each top-level block's. Entering a top-level block after the first
+  // with stops, the walk shows the top diagram again, lit on the block entered (`lit`, its id), so the audience sees
+  // where the talk turns; the talk's opening diagram serves the first. These stops share page and slide, so `lit`
+  // tells them apart, in a stop and in the address.
+  function talkPath(root) {
+    const path = ownStops(root);
+    let entered = false;
+    for (const block of root.blocks) {
+      const stops = pathFrom(block);
+      if (!stops.length) continue;
+      if (entered) path.push({ page: root.id, slide: 'diagram', lit: block.id });
+      entered = true;
+      path.push(...stops);
+    }
+    return path;
+  }
+
   deck.build = function () {
     nodeByPage = {};
     deck.root = model.deck ? adopt(model.deck, null) : null;
-    deck.groups = model.deck ? model.deck.groups || [] : [];
-    deck.path = deck.root ? pathFrom(deck.root) : [];
+    deck.path = deck.root ? talkPath(deck.root) : [];
   };
 
   deck.nodeOf = (pageId) => nodeByPage[pageId] || null;
-  deck.stopIndex = (stop) => deck.path.findIndex((entry) => entry.page === stop.page && entry.slide === stop.slide);
-  // The last stop of a node and everything under it, on the path; and the first.
-  deck.lastStopIndex = function (node) {
-    let index = -1;
-    deck.path.forEach((stop, at) => {
-      if (deck.holds(node, stop)) index = at;
-    });
-    return index;
-  };
+  deck.stopIndex = (stop) => deck.path.findIndex((entry) => entry.page === stop.page && entry.slide === stop.slide && (entry.lit || null) === (stop.lit || null));
   // A placeholder: a block with neither page nor blocks, drawn but neither walked nor clicked.
   deck.isPlaceholder = (node) => !node.page && !node.blocks.length;
+  // The first stop of a node and everything under it, on the path.
   deck.firstStop = (node) => deck.path.find((stop) => deck.holds(node, stop)) || null;
-  // A group's colour: the term palette (tokens.css) in the order [groups] declares them; null for no group.
-  deck.groupColour = function (groupKey) {
-    const index = deck.groups.findIndex((group) => group.key === groupKey);
-    return index < 0 ? null : 'var(--term-' + (index + 1) + ')';
+  // The part of the talk a stop belongs to: the top-level block holding it (the root for the root page's own stops),
+  // and the stop's number among that block's stops on the path, diagrams not counted (null off the path).
+  deck.branchOf = function (stop) {
+    const node = deck.nodeOf(stop.page);
+    if (!node) return null;
+    const topBlock = (under) => deck.blocksAbove(under)[0] || deck.root;
+    const branch = topBlock(node);
+    const counted = deck.path.filter((entry) => entry.slide !== 'diagram' && topBlock(deck.nodeOf(entry.page)) === branch);
+    const index = counted.findIndex((entry) => entry.page === stop.page && entry.slide === stop.slide);
+    return { block: branch, number: index < 0 ? null : index + 1 };
   };
   // The node's ancestors, the root first.
   deck.ancestors = function (node) {
@@ -83,10 +98,12 @@
   // blocks with one caption: the caption over the row, the rows top to bottom, a quiet elbow from the end of each to
   // the start of the next); a `returns` block under the row, an arrow down from the last block into it and one from it
   // up into the first. What a block carries is written over its outgoing arrow at the size of the labels, and the
-  // arrow grows to hold it. A block's group gives its colour; every block is one plain box (where a click or the walk
-  // leads is the presenter's business, not the audience's). A legend line under it all names the groups the diagram
-  // shows when there are two or more. A placeholder, a block with neither page nor blocks, is drawn in its group's
-  // colour with a dashed frame and a faint label: a station of the loop not built yet, neither clicked nor walked.
+  // arrow grows to hold it. Every block is one plain box in neutral ink (where a click or the walk leads is the
+  // presenter's business, not the audience's); the lit block, the one the talk enters, is the only one marked. A
+  // placeholder, a block with neither page nor blocks, has a dashed frame and a faint label: a station of the loop not
+  // built yet, neither clicked nor walked. Consecutive blocks of one row naming one `group` stand inside one quiet
+  // frame, its name at its top left; the arrows into and out of the group cross the frame to the boxes. A group is
+  // drawn only: the walk does not know it.
   //
   // A block that `shows` an equation is drawn instead as one wide box across the top, holding the equation, its
   // terms coloured as on a term card. The other blocks then answer it: a block naming a `term` takes that term's
@@ -99,12 +116,13 @@
   const SHOWS_HEIGHT = 128;
   const SHOWS_GAP = 30;
   const SHOWS_FONT = 42;
-  const TITLE_HEIGHT = 96;
   const CAPTION_HEIGHT = 42;
   const ROW_GAP = 40;
   const RETURN_DROP = 110;
   const CARRIES_PAD = 28;
-  const LEGEND_GAP = 58;
+  // A group's frame: its margin around the boxes at the sides and the foot, and the band at its top holding its name.
+  const FRAME_PAD = 24;
+  const FRAME_TOP = 50;
   const MEASURE_SIZE = 100;
   let diagramCount = 0;
 
@@ -134,9 +152,8 @@
     svg('foreignObject', { x: x, y: y, width: width, height: height },
       frame.el('div', { class: className, html: html, style: fontSize ? { 'font-size': fontSize + 'px', 'line-height': height + 'px' } : null }));
 
-  // `options`: `title` (text over the diagram, or none), `lit` (the id of the block to light, or none),
-  // `dimmed(block)` (true: drawn faint, a block already visited), `onPick(block)` (a click, or Enter on the
-  // focused block).
+  // `options`: `lit` (the id of the block to light, or none), `onPick(block)` (a click, or Enter on the focused
+  // block). The diagram's title is the caller's to set (deck.diagramTitle).
   deck.diagram = function (node, options) {
     const settings = options || {};
     const width = deck.DIAGRAM_WIDTH;
@@ -152,8 +169,15 @@
       else rows.push({ caption: block.row, blocks: [block] });
     }
     const blockHeight = rowed ? ROW_BLOCK_HEIGHT : BLOCK_HEIGHT;
-    const colourOf = (block) => (equation ? (block.term && equation.colours[block.term] ? 'var(--term-' + equation.colours[block.term] + ')' : null)
-      : deck.groupColour(block.group)) || 'var(--ink-2)';
+    // The frame edges between a block and the next in its row: one where a group ends, one where a group starts.
+    const nextInRow = new Map(rows.flatMap((row) => row.blocks.slice(0, -1).map((block, index) => [block, row.blocks[index + 1]])));
+    const endsGroup = (block) => Boolean(block.group) && (!nextInRow.get(block) || nextInRow.get(block).group !== block.group);
+    const padAfter = (block) => (endsGroup(block) ? FRAME_PAD : 0);
+    const padBeforeNext = (block) => { const next = nextInRow.get(block); return next && next.group && next.group !== block.group ? FRAME_PAD : 0; };
+    // A frame at a row's end stands out past its boxes: the row is laid out that much wider.
+    const rowLead = (row) => (row.blocks[0].group ? FRAME_PAD : 0);
+    const rowOverhang = (row) => rowLead(row) + (row.blocks[row.blocks.length - 1].group ? FRAME_PAD : 0);
+    const colourOf = (block) => (equation && block.term && equation.colours[block.term] ? 'var(--term-' + equation.colours[block.term] + ')' : 'var(--ink-2)');
     const carriesHtml = (block) => VIEWER.markdown.mathHtml('$' + block.carries + '$');
     const carriesAtMeasure = new Map(node.blocks.map((block) => [block, block.carries ? measure(carriesHtml(block), 'deck-carries', MEASURE_SIZE) : 0]));
     const minimumGap = rowed ? 48 : chain.length > 5 ? 40 : 84;
@@ -166,8 +190,8 @@
     let rowGaps = [];
     for (let round = 0; round < 4; round++) {
       const size = fontSize;
-      gapAfter = (block) => Math.max(minimumGap, (carriesAtMeasure.get(block) * size) / MEASURE_SIZE + 2 * CARRIES_PAD);
-      rowGaps = rows.map((row) => row.blocks.slice(0, -1).reduce((sum, block) => sum + gapAfter(block), 0));
+      gapAfter = (block) => Math.max(minimumGap, (carriesAtMeasure.get(block) * size) / MEASURE_SIZE + 2 * CARRIES_PAD) + padAfter(block) + padBeforeNext(block);
+      rowGaps = rows.map((row) => row.blocks.slice(0, -1).reduce((sum, block) => sum + gapAfter(block), rowOverhang(row)));
       blockWidth = Math.min(rowed ? 340 : 300, ...rows.map((row, index) => (width - 2 * SIDE - rowGaps[index]) / row.blocks.length));
       fontSize = Math.min(fontSize, ...labelled.map((block) => Math.min(...block.label.split(/\s+/).map((word) => ((blockWidth - 28) * MEASURE_SIZE) / Math.max(1, textWidth(word, MEASURE_SIZE))))));
     }
@@ -192,12 +216,11 @@
       if (block.shows) classes.push('shows');
       if (!page && block.page) classes.push('missing');
       if (settings.lit === block.id) classes.push('lit');
-      else if (settings.dimmed && settings.dimmed(block)) classes.push('dimmed');
       const clickable = settings.onPick && !placeholder;
       const pick = () => clickable && settings.onPick(block);
       blockGroups.push(svg('g', {
         class: classes.join(' '), tabindex: clickable ? '0' : null, role: clickable ? 'button' : null,
-        'aria-label': block.label, 'data-block': block.id, style: { '--group': block.shows ? 'var(--ink-2)' : colourOf(block) },
+        'aria-label': block.label, 'data-block': block.id, style: { '--block-colour': block.shows ? 'var(--ink-2)' : colourOf(block) },
         onclick: pick,
         onkeydown: (event) => {
           if (event.key !== 'Enter') return;
@@ -223,8 +246,7 @@
     const carriesOver = (block, from, to, lineY) => block.carries &&
       parts.push(foreign((from + to) / 2 - carriesWidth(block) / 2 - 4, lineY - carriesHeight - 2, carriesWidth(block) + 8, carriesHeight, 'deck-carries', carriesHtml(block), fontSize));
 
-    if (settings.title) parts.push(svg('text', { class: 'deck-title', x: left, y: 48, text: settings.title.toUpperCase() }));
-    let y = settings.title ? TITLE_HEIGHT : 16;
+    let y = 16;
     if (showing) {
       const size = Math.min(SHOWS_FONT, (SHOWS_FONT * (rowWidth - 60)) / Math.max(1, shownWidth));
       blockGroup(showing, left, y, rowWidth, SHOWS_HEIGHT, foreign(left, y, rowWidth, SHOWS_HEIGHT, 'deck-shows', equation.html, size));
@@ -236,39 +258,56 @@
         parts.push(foreign(left, y, width - left - SIDE / 2, CAPTION_HEIGHT, 'deck-row-caption', captionHtml(row.caption)));
         y += CAPTION_HEIGHT;
       }
+      row.framed = row.blocks.some((block) => block.group);
+      if (row.framed) y += FRAME_TOP;
+      row.top = y;
       row.middle = y + blockHeight / 2;
       row.lefts = [];
-      let x = left;
+      let x = left + rowLead(row);
       row.blocks.forEach((block, index) => {
         row.lefts.push(x);
         labelledBlock(block, x, y);
         if (index < row.blocks.length - 1) {
           const next = x + blockWidth + gapAfter(block);
           parts.push(arrow('M' + (x + blockWidth + 10) + ',' + row.middle + ' H' + (next - 12)));
-          carriesOver(block, x + blockWidth, next, row.middle);
+          carriesOver(block, x + blockWidth + padAfter(block), next - padBeforeNext(block), row.middle);
           x = next;
         }
       });
       row.bottom = y + blockHeight;
-      y = row.bottom;
+      row.end = row.bottom + (row.framed ? FRAME_PAD : 0);
+      y = row.end;
       if (rowIndex < rows.length - 1) y += ROW_GAP;
     });
+    // The groups' frames, under the arrows: each run of consecutive blocks of a row naming one group.
+    const frames = [];
+    rows.forEach((row) => row.blocks.forEach((block, index) => {
+      if (!block.group || (index > 0 && row.blocks[index - 1].group === block.group)) return;
+      let last = index;
+      while (last + 1 < row.blocks.length && row.blocks[last + 1].group === block.group) last += 1;
+      const frameLeft = row.lefts[index] - FRAME_PAD;
+      const frameTop = row.top - FRAME_TOP;
+      frames.push(svg('g', { class: 'deck-group', 'aria-label': block.group }, [
+        svg('rect', { class: 'deck-group-frame', x: frameLeft, y: frameTop, width: row.lefts[last] + blockWidth + FRAME_PAD - frameLeft, height: row.end - frameTop, rx: 10 }),
+        svg('text', { class: 'deck-group-name', x: frameLeft + 18, y: frameTop + 32, text: block.group })
+      ]));
+    }));
     // Rows in order: an elbow from the end of each to the start of the next; rows answering an equation stand apart.
     if (!showing) {
       rows.slice(0, -1).forEach((row, rowIndex) => {
         const next = rows[rowIndex + 1];
         const last = row.blocks[row.blocks.length - 1];
         const lastCentre = row.lefts[row.lefts.length - 1] + blockWidth / 2;
-        const turn = row.bottom + ROW_GAP / 2;
+        const turn = row.end + ROW_GAP / 2;
         parts.push(arrow('M' + lastCentre + ',' + (row.bottom + 6) + ' V' + turn + ' H' + (left - 30) + ' V' + next.middle + ' H' + (left - 12), 'deck-arrow deck-elbow'));
-        if (last.carries) parts.push(foreign(lastCentre + 12, row.bottom, carriesWidth(last) + 8, carriesHeight, 'deck-carries', carriesHtml(last), fontSize));
+        if (last.carries) parts.push(foreign(lastCentre + 12, row.end, carriesWidth(last) + 8, carriesHeight, 'deck-carries', carriesHtml(last), fontSize));
       });
     }
     let bottom = y;
     if (returning) {
       const row = rows[0];
       const lastBlock = row.blocks[row.blocks.length - 1];
-      const returnTop = row.bottom + Math.max(RETURN_DROP, carriesHeight + 60);
+      const returnTop = row.end + Math.max(RETURN_DROP, carriesHeight + 60);
       const returnLeft = (width - blockWidth) / 2;
       const returnMiddle = returnTop + blockHeight / 2;
       const firstCentre = row.lefts[0] + blockWidth / 2;
@@ -276,29 +315,15 @@
       parts.push(arrow('M' + lastCentre + ',' + (row.bottom + 8) + ' V' + returnMiddle + ' H' + (returnLeft + blockWidth + 14)));
       parts.push(arrow('M' + (returnLeft - 8) + ',' + returnMiddle + ' H' + firstCentre + ' V' + (row.bottom + 14)));
       if (lastBlock.carries) {
-        parts.push(foreign(lastCentre + 14, (row.bottom + returnMiddle) / 2 - carriesHeight / 2, carriesWidth(lastBlock) + 8, carriesHeight, 'deck-carries deck-carries-beside', carriesHtml(lastBlock), fontSize));
+        parts.push(foreign(lastCentre + 14, (row.end + returnMiddle) / 2 - carriesHeight / 2, carriesWidth(lastBlock) + 8, carriesHeight, 'deck-carries deck-carries-beside', carriesHtml(lastBlock), fontSize));
       }
       carriesOver(returning, firstCentre, returnLeft, returnMiddle);
       labelledBlock(returning, returnLeft, returnTop);
       bottom = returnTop + blockHeight;
     }
 
-    // The legend: the groups this diagram shows, in their declared order, when it shows two or more (an equation's
-    // diagram is coloured by its terms, so none).
-    const shownGroups = equation ? [] : deck.groups.filter((group) => node.blocks.some((block) => block.group === group.key));
-    if (shownGroups.length > 1) {
-      const baseline = bottom + LEGEND_GAP;
-      let x = left;
-      const entry = (swatch, name) => {
-        parts.push(swatch(x, baseline));
-        parts.push(svg('text', { class: 'deck-legend-name', x: x + 40, y: baseline, text: name }));
-        x += 40 + measure(VIEWER.markdown.escapeHtml(name), 'deck-legend-name') + 40;
-      };
-      shownGroups.forEach((group) => entry((swatchX, swatchBaseline) => svg('rect', { class: 'deck-legend-swatch', x: swatchX, y: swatchBaseline - 19, width: 28, height: 22, rx: 5,
-        style: { '--group': deck.groupColour(group.key) } }), group.name));
-      bottom = baseline + 16;
-    }
+    parts.splice(1, 0, ...frames);
     parts.push(...blockGroups);
-    return svg('svg', { class: 'deck-diagram', viewBox: '0 0 ' + width + ' ' + (bottom + 16), role: 'group', 'aria-label': settings.title || node.label }, parts);
+    return svg('svg', { class: 'deck-diagram', viewBox: '0 0 ' + width + ' ' + (bottom + 16), role: 'group', 'aria-label': node.label }, parts);
   };
 })();

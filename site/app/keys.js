@@ -1,4 +1,4 @@
-// ABOUTME: The keyboard: `ff` and `/` quick-open's pages, `fs` and Ctrl-K its headings, `fd` link hints (hints.js), `j` `k` scroll a few lines (held: smoothly on), `u` `d` half a page, `gg` `G` start and end, `gm` the mentions pane, `gh` the index, `[` `]` previous and next heading (the ones not folded away), `zm` `zl` fold and unfold all, `za` the fold being read (a folded heading at the top, else the last heading above a quarter of the way down; that heading shows its `#`), `H` `L` back and forward, `cc` the page's file path onto the clipboard, `+` `-` `0` text size, `t` light or dark, `p` present mode in or out, `?` the list of keys; presenting, → ↓ Space PageDown forward and ← PageUp Shift-Space back along the talk, Esc ↑ up to the enclosing diagram.
+// ABOUTME: The keyboard: `ff` and `/` quick-open's pages, `fs` and Ctrl-K its headings, `fd` link hints (hints.js), `j` `k` scroll a few lines (held: smoothly on), `u` `d` half a page, `gg` `G` start and end, `gm` the mentions pane, `gh` the index, `[` `]` previous and next heading (the ones not folded away), `zm` `zl` fold and unfold all, `za` the fold being read (a folded heading at the top, else the last heading above a quarter of the way down; that heading shows its `#`), `H` `L` back and forward, `cc` the page's file path onto the clipboard, `+` `-` `0` text size, `t` light or dark, `p` present mode in or out, `?` the list of keys; presenting, → ↓ Space PageDown forward and ← ↑ PageUp Shift-Space back along the talk, `g` `G` its first and last stop.
 // ABOUTME: Entry point: VIEWER.keys.mount(keysDialog) once; the top line's buttons call the same actions.
 (function () {
   'use strict';
@@ -270,8 +270,10 @@
     ' ': (event) => VIEWER.present.step(event.shiftKey ? -1 : 1),
     ArrowLeft: () => VIEWER.present.step(-1),
     PageUp: () => VIEWER.present.step(-1),
-    ArrowUp: () => VIEWER.present.up(),
-    Escape: () => VIEWER.present.up()
+    ArrowUp: () => VIEWER.present.step(-1),
+    // A single `g` here, not reading mode's `gg`: presenting, no `g` pair (gg gm gh) is active.
+    g: () => VIEWER.present.jump(-1),
+    G: () => VIEWER.present.jump(1)
   };
   const PRESENT_READING_KEYS = ['/', 'H', 'L', 't', 'p', '?'];
   const PRESENT_SCROLL_KEYS = ['j', 'k', 'd', 'u']; // only while a reference part scrolls on the canvas

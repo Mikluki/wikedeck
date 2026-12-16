@@ -1,4 +1,4 @@
-# ABOUTME: The fit check of the real deck (data/, not the fixture: it checks the content): every formula of every page must render (KaTeX), and every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table or code scrolling sideways, no formula wider than the slide, no scroller anywhere on it, a strip that is not cut), and every label of every diagram of the deck must fit its block, every quantity its arrow and every row caption its row, and the diagram the canvas. A failure names the page and the slide.
+# ABOUTME: The fit check of the real deck (data/, not the fixture: it checks the content): every formula of every page must render (KaTeX), and every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table or code scrolling sideways, no formula wider than the slide, no scroller anywhere on it, a status line that is not cut), and every label of every diagram of the deck must fit its block, every quantity its arrow, every row caption its row and every group's name its frame, and the diagram the canvas. A failure names the page and the slide.
 # ABOUTME: Entry point: `just slides-fit` (this check alone; `just slides-fit device rooftop-basis` limits it to those pages) or `just test-all` (with the rest of the browser suite).
 import os
 import unittest
@@ -34,8 +34,8 @@ _SLIDE_OVERFLOW = """() => {
     const down = /auto|scroll/.test(style.overflowY) && box.scrollHeight > box.clientHeight + 1;
     if (across || down) found.push('a scroller shows ' + (across ? 'across' : 'down') + ' in ' + box.tagName.toLowerCase() + '.' + Array.from(box.classList).join('.'));
   }
-  const strip = canvas.querySelector('.present-strip');
-  if (strip && strip.scrollWidth > strip.clientWidth + 1) found.push('the strip over it is cut by ' + (strip.scrollWidth - strip.clientWidth) + ' px');
+  const status = canvas.querySelector('.present-status');
+  if (status && status.scrollWidth > status.clientWidth + 1) found.push('the status line under it is cut by ' + (status.scrollWidth - status.clientWidth) + ' px');
   return found;
 }"""
 
@@ -55,6 +55,10 @@ _LABEL_OVERFLOW = """() => {
       const what = content.matches('.deck-carries') ? 'the quantity "' : content.matches('.deck-shows') ? 'the equation "' : 'the row caption "';
       found.push(what + content.textContent + '" is ' + content.scrollWidth + ' px wide in a room of ' + Math.round(room.width.baseVal.value));
     }
+  }
+  for (const group of document.querySelectorAll('#present .deck-group')) {
+    const frame = group.querySelector('.deck-group-frame').getBBox(), name = group.querySelector('.deck-group-name').getBBox();
+    if (name.x + name.width > frame.x + frame.width - 8) found.push('the group name "' + group.getAttribute('aria-label') + '" is wider than its frame');
   }
   const diagram = document.querySelector('#present .deck-diagram');
   const shown = diagram.getBoundingClientRect().height, drawn = diagram.viewBox.baseVal.height * diagram.getBoundingClientRect().width / 1600;
@@ -87,7 +91,7 @@ class SlidesFit(BrowserCase):
                 self.show({"page": page["id"], "slide": number})
                 slide_count += 1
                 problems += [f"{page['source']} slide {number}: {problem}" for problem in self.page.evaluate(_SLIDE_OVERFLOW)]
-        diagram_pages = [page_id for page_id in self.page.evaluate("VIEWER.deck.path.filter((stop) => stop.slide === 'diagram').map((stop) => stop.page)")
+        diagram_pages = [page_id for page_id in self.page.evaluate("VIEWER.deck.path.filter((stop) => stop.slide === 'diagram' && !stop.lit).map((stop) => stop.page)")
                          if not _PAGES or page_id in _PAGES]
         for page_id in diagram_pages:
             self.show({"page": page_id, "slide": "diagram"})

@@ -246,7 +246,7 @@ The page as it is read: everything the slides leave out.
   the slides first, top to bottom under quiet rules, then the reference part under a "Reference"
   divider, so the page still reads as one.
 - **Links stay live.** In present mode a link opens the slide holding its heading, else the target's
-  reference part, scrolling inside the canvas; Back, or Esc from a page off the talk, returns.
+  reference part, scrolling inside the canvas; Back returns.
 - **The markers are exact.** A line that looks like one without being one (`----`, `--- `,
   `--- References`), an empty slide, a second `--- reference`, a slide after it, or nothing under it
   fails the build. Markers inside a code fence are text.
@@ -290,26 +290,22 @@ item with no `{key}`, and a `\term` anywhere else.
 ### The deck
 
 `data/deck.toml` is the talk's map, a tree of blocks; present mode draws each list of blocks as one
-diagram and walks the tree depth first. The top names the page the talk starts on, its diagram and the
-groups; under it, each block:
+diagram and walks the tree depth first. The top names the page the talk starts on and its diagram's
+title; under it, each block:
 
 ```
 page = "story"
-diagram = "From light to current"
-
-[groups]                            # key = legend name, in order: the order the colours are handed out
-light = "Electrodynamics"
-design = "Optimization"
+diagram = "Optimization loop"
 
 [[blocks]]
 label = "Sheet current"             # two or three words, never a sentence (at most three)
 page = "quasistatic-model"          # the page the block opens; a block with blocks may have none
-group = "light"                     # its colour and legend entry; the blocks under it inherit it
 carries = '\mathbf j(x,y)'          # TeX, no $: what it hands to the next, written on its outgoing arrow
+group = "EM solver"                 # consecutive blocks of one row with one group share a frame
 diagram = "Full-wave engine"        # a block with blocks may name their diagram
 
   [[blocks.blocks]]
-  label = "Sheet equation"          # the strip's name for it; the diagram draws the equation instead
+  label = "Sheet equation"          # the diagram draws the equation instead
   page = "sheet-equation"
   shows = '(\term{local}{R_s}+\term{operator}{\mathcal Z})\,\term{unknown}{\mathbf j}=\term{drive}{\mathbf E}'
 
@@ -321,41 +317,44 @@ diagram = "Full-wave engine"        # a block with blocks may name their diagram
 
 [[blocks]]
 label = "Optimizer"
-group = "design"
 returns = true                      # the last block of a list: drawn under it, closing the loop
 ```
 
 Write TeX in single quotes (a TOML literal string), so a backslash stays one.
 
-**Drawing.** A diagram runs left to right. A block's colour is its group's: the term palette
-(`--term-1` to `--term-6`) in the order `[groups]` declares them, six at most; a block in no group is
-neutral ink. Every block is one plain box: where a click or the walk leads is the presenter's
-business, and the diagram does not draw it. What a block
+**Drawing.** A diagram runs left to right under its title, which present mode sets as a slide's
+heading: the top diagram's `diagram`, or for a block's diagram the blocks above it and its `diagram`
+("Sheet current › Full-wave engine"). Every block is one plain box in neutral ink: where a click
+or the walk leads is the presenter's business, and the diagram does not draw it. In present mode the
+block the talk enters next is lit, the one box marked, in the accent colour. What a block
 `carries` is written on its outgoing arrow at the size of the labels, and the arrow grows to hold it;
 on a returning block, on the arrow back to the first. Blocks that name a `row` caption are laid out in rows: the caption over the row,
 the rows top to bottom, a quiet elbow from the end of each to the start of the next (a list with rows
-has no returning block). A legend line under a diagram names its groups when it shows two or more;
-otherwise there is none. A block with neither `page` nor `blocks` is a placeholder, a station not
-built yet: drawn in its group's colour with a dashed frame and a faint label, its `carries` still on
-its arrow, but neither clicked nor walked, and left out of the strip; `returns` works on one.
+has no returning block). Consecutive blocks of one row naming one `group` stand inside one quiet frame,
+its name at its top left; the arrows into and out of the group cross the frame to the boxes. A group is
+drawn only: the walk, the status line and the top diagram shown again do not know it. A group's blocks
+not following one another, or spanning two rows, fails the build, as does a `group` on a returning
+block or on one that `shows` an equation. A block with neither `page` nor `blocks` is a placeholder, a station not
+built yet: drawn with a dashed frame and a faint label, its `carries` still on its arrow, but neither
+clicked nor walked; `returns` works on one.
 
 **An equation and its answers.** One block of a list may `shows` an equation (display TeX with
 `\term{key}{…}`, no `$$`): its diagram draws that equation, in a wide box across the top, its terms
-coloured as on a term card, in place of the block's label (the strip still uses the label). The other
+coloured as on a term card, in place of the block's label. The other
 blocks then answer it: one naming a `term` takes that term's colour, any other is neutral ink, and a
 row caption may colour a term with `\term{key}{…}` inside `$…$`. Their rows are parallel answers, so
 no arrow joins one row to the next; arrows within a row stay, and the walk keeps the file's order. A
-`term` or caption key the equation does not hold fails the build. The strip over a slide lights the current block in its
-group's colour.
+`term` or caption key the equation does not hold fails the build.
 
 **Walking.** A block with a diagram shows it, then its page's slides, then each of its blocks in
 turn; a block whose page has no slides yet shows its reference part, a build note until the page is
-converted. A block with blocks and no `diagram` is a plain box: walking into it (or a click) goes to
-its page, else straight to its first block, and its blocks follow in order; the strip over them still
-shows them, and Esc goes up to the nearest diagram above. A block with blocks may leave out `page`:
+converted. Before each block of the top diagram but the first one walked, the walk shows the top
+diagram again, lit on the block it enters (`#p=story&s=diagram&lit=heat-model`); the talk's opening
+diagram serves the first. A block with blocks and no `diagram` is a plain box: walking into it (or a
+click) goes to its page, else straight to its first block, and its blocks follow in order. A block with blocks may leave out `page`:
 the address then names it by its label's slug (`#p=optimizer&s=diagram`), which may be no page's id;
-`p` from its diagram returns to the deck's first page. A page named twice fails the build, as do an
-unknown group, more than six groups, and `carries` written with `$`; a page not in the deck is off
+`p` from its diagram returns to the deck's first page. A page named twice fails the build, as does
+`carries` written with `$`; a page not in the deck is off
 the path, reached by links. The page the deck starts on shows every diagram of the deck in reading
 mode, as its first slide.
 
@@ -363,10 +362,13 @@ mode, as its first slide.
 
 `p`, or Present on the top line, opens the slide being read, else the talk's first diagram; `p` again
 returns to the page in reading mode at the place presented. → ↓ Space PageDown go forward along the
-talk, ← PageUp Shift-Space back, end to end; on a diagram, forward enters the lit block, and a click
-enters any. Esc and ↑ go up to the enclosing diagram, which lights the block after the one just left;
-visited blocks are dimmed. Inside a block a strip over the slide shows the enclosing diagram with the
-block lit. The URL names the stop: `#p=device&s=2` (a slide's number), `s=diagram`, `s=reference`.
+talk, ← ↑ PageUp Shift-Space back, end to end; on a diagram, forward enters the lit block, and a click
+enters any. `g` goes to the talk's first stop, its opening diagram, and `G` to its last.
+A status line at the foot of every slide and reference part names the part of the talk it belongs to:
+the top diagram's block holding it and its number among that block's slides on the talk, diagrams not
+counted ("Temperature 2"); a page off the talk reads "Backup". The controls in the corner show while
+the pointer moves. The URL names the stop: `#p=device&s=2` (a slide's number), `s=diagram`,
+`s=reference`, and `&lit=<block id>` on the top diagram shown again.
 
 ## Kinds and number sources
 

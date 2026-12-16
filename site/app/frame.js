@@ -1,4 +1,4 @@
-// ABOUTME: The view state and what every layer above shares: the route (page, heading and, in present mode, slide) in the URL hash (an empty hash opens [meta] landing), the reader's preferences (text size, mentions pane) in localStorage, an event bus, and the DOM builder.
+// ABOUTME: The view state and what every layer above shares: the route (page, heading and, in present mode, slide and lit block) in the URL hash (an empty hash opens [meta] landing), the reader's preferences (text size, mentions pane) in localStorage, an event bus, and the DOM builder.
 // ABOUTME: Entry point: VIEWER.frame.init() at boot; .go(route, options), .href(route), .parseHash(hashText), .route, .prefs, .setPref(name, value), .on(event, handler), .el(tag, attrs, children), .copyToClipboard(copiedText, copiedMessage, refusedMessage).
 (function () {
   'use strict';
@@ -55,12 +55,13 @@
 
   // `#p=<page id>&h=<heading slug>`; no `p` is the index. `&s=<slide>` is present mode (present.js):
   // a slide's number (1 the first), `diagram` (the diagram of the page's blocks in the deck) or
-  // `reference` (the reference part in the canvas). The browser keeps the history entries
-  // (frame.go decides which movements make one); frame.js only reads the hash.
-  frame.route = { page: null, heading: null, slide: null };
+  // `reference` (the reference part in the canvas). `&lit=<block id>` tells apart the top diagram's
+  // stops on the talk's path: the one lit on that block (deck.js). The browser keeps the history
+  // entries (frame.go decides which movements make one); frame.js only reads the hash.
+  frame.route = { page: null, heading: null, slide: null, lit: null };
 
   function parseHash(hashText) {
-    const route = { page: null, heading: null, slide: null };
+    const route = { page: null, heading: null, slide: null, lit: null };
     for (const pair of hashText.replace(/^#/, '').split('&')) {
       const cut = pair.indexOf('=');
       if (cut < 0) continue;
@@ -68,8 +69,10 @@
       if (pair.slice(0, cut) === 'p') route.page = routeValue || null;
       if (pair.slice(0, cut) === 'h') route.heading = routeValue || null;
       if (pair.slice(0, cut) === 's') route.slide = /^\d+$/.test(routeValue) ? Number(routeValue) : routeValue || null;
+      if (pair.slice(0, cut) === 'lit') route.lit = routeValue || null;
     }
     if (!route.page) route.slide = null;
+    if (route.slide === null) route.lit = null;
     return route;
   }
   frame.parseHash = parseHash;
@@ -78,7 +81,7 @@
     // The index: the bare address, or `#index` when the bare address opens a landing page (init).
     if (!route || !route.page) return VIEWER.model.meta.landing ? '#index' : '#';
     return '#p=' + encodeURIComponent(route.page) + (route.heading ? '&h=' + encodeURIComponent(route.heading) : '') +
-      (route.slide !== null && route.slide !== undefined ? '&s=' + encodeURIComponent(route.slide) : '');
+      (route.slide !== null && route.slide !== undefined ? '&s=' + encodeURIComponent(route.slide) + (route.lit ? '&lit=' + encodeURIComponent(route.lit) : '') : '');
   };
   frame.absoluteHref = (route) => location.href.replace(/#.*$/, '') + frame.href(route);
 
@@ -132,7 +135,8 @@
     frame.go(parseHash(link.getAttribute('href')));
   }
 
-  const sameRoute = (first, second) => first.page === second.page && first.heading === second.heading && first.slide === second.slide;
+  const sameRoute = (first, second) => first.page === second.page && first.heading === second.heading && first.slide === second.slide &&
+    (first.lit || null) === (second.lit || null);
 
   // A typed or clicked link outside frame.go: the hash changed under us. Back and Forward come
   // through onHistoryMove first, so the 'hashchange' after them finds the route already read.
@@ -223,7 +227,7 @@
     // address so a reload stays there. The index is then `#index` (frame.href), one `gh` or crumb click away.
     const landing = VIEWER.model.meta.landing;
     if (!location.hash.replace(/^#/, '') && landing && VIEWER.model.page(landing)) {
-      frame.route = { page: landing, heading: null, slide: null };
+      frame.route = { page: landing, heading: null, slide: null, lit: null };
       try {
         history.replaceState(null, '', frame.href(frame.route));
       } catch (error) {

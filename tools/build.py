@@ -829,25 +829,23 @@ def page_demos(page: dict, data_root: Path, linked_dir: Path | None, errors: Err
 
 # ==== the deck ====
 
-# data/deck.toml, the talk's map: a root (`page`, `diagram`, `groups`, `blocks`) and, under it, blocks, each a `label`
-# and a `page`; optionally a `group` (a key of `groups`: its colour and legend name; children inherit it), `carries`
-# (TeX for what the block hands to the next, drawn on its outgoing arrow), `row` (a caption: consecutive blocks with
-# one caption form one row of their diagram), `blocks` of its own (drawn as their `diagram` when it names one;
+# data/deck.toml, the talk's map: a root (`page`, `diagram`, `blocks`) and, under it, blocks, each a `label`
+# and a `page`; optionally `carries` (TeX for what the block hands to the next, drawn on its outgoing arrow), `row`
+# (a caption: consecutive blocks with one caption form one row of their diagram), `group` (a name: consecutive
+# blocks of one row with one name are drawn inside one frame, the name at its top; visual only), `blocks` of its own (drawn as their `diagram` when it names one;
 # without, the block is a plain box and its blocks are walked in order), or `returns` on the last block of a list.
 # A block with blocks may name no page; a block with neither page nor blocks is a placeholder. A block may `shows` an equation (display TeX with `\term{key}{…}`): drawn
 # across the top of its diagram in place of its label; its siblings may take a `term`'s colour, and their row
 # captions may colour its terms with `\term`.
 DECK_FILE = "deck.toml"
-DECK_ROOT_KEYS = ("page", "diagram", "groups", "blocks")
-DECK_BLOCK_KEYS = ("label", "page", "group", "carries", "row", "shows", "term", "diagram", "blocks", "returns")
+DECK_ROOT_KEYS = ("page", "diagram", "blocks")
+DECK_BLOCK_KEYS = ("label", "page", "carries", "row", "group", "shows", "term", "diagram", "blocks", "returns")
 DECK_LABEL_MAX_WORDS = 3
-# The group colours are the term palette, --term-1 … --term-6, in the order the groups are declared.
-DECK_GROUPS_MAX = TERM_COLOURS
 
 
 def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dict:
-    """The deck as graph.json carries it: {id, page, diagram, groups: [{key, name}], blocks: [{id, label, page, group,
-    carries, row, diagram, returns, blocks}]}, each block's `group` resolved (its own, else its parent's, else None).
+    """The deck as graph.json carries it: {id, page, diagram, blocks: [{id, label, page, carries, row, group, shows,
+    term, diagram, returns, blocks}]}.
 
     A block's `id` names it in the viewer's address: its page, or for a block with no page the slug of its label,
     which may be no page's id. A page named twice fails, since the talk's path would pass it twice. A page that is
@@ -871,17 +869,7 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
             errors.notes.append(f"{where}: {at}: page {page_id!r} is not a page; present mode shows it as missing")
         return page_id
 
-    groups = deck.get("groups", {})
-    if not isinstance(groups, dict) or not all(isinstance(name, str) and name.strip() and "\n" not in name for name in groups.values()):
-        errors.add(where, "[groups] maps a key to its legend name, one line each: light = \"Electrodynamics\"")
-        groups = {}
-    for key in groups:
-        if not TERM_KEY.fullmatch(key):
-            errors.add(where, f"[groups]: {key!r} is not a key (a word)")
-    if len(groups) > DECK_GROUPS_MAX:
-        errors.add(where, f"[groups] declares {len(groups)} groups ({listed(groups)}); the palette has {DECK_GROUPS_MAX}")
-
-    def blocks_of(entry: dict, at: str, inherited: str | None) -> list[dict]:
+    def blocks_of(entry: dict, at: str) -> list[dict]:
         listed_blocks = entry.get("blocks", [])
         if not isinstance(listed_blocks, list) or not all(isinstance(block, dict) for block in listed_blocks):
             errors.add(where, f"{at}: blocks must be a list of tables, [[blocks]]")
@@ -914,12 +902,8 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
             if page is not None and not page["slides"]:
                 shown_instead = "only its diagram" if block.get("blocks") and block.get("diagram") else "its reference part"
                 errors.notes.append(f"{where}: {block_at}: page {page_id!r} has no slides yet; present mode shows {shown_instead}")
-            group = block.get("group", inherited)
-            if "group" in block and group not in groups:
-                errors.add(where, f"{block_at}: group = {block['group']!r} is not a key of [groups] ({listed(groups)})")
-                group = inherited
             texts = {}
-            for key in ("carries", "row", "shows"):
+            for key in ("carries", "row", "group", "shows"):
                 if key in block and (not isinstance(block[key], str) or not block[key].strip() or "\n" in block[key]):
                     errors.add(where, f"{block_at}: {key} is one line of text")
                 elif key in block:
@@ -934,6 +918,8 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
                 TermCards.term_keys(texts["shows"], f"{where}: {block_at}: shows", errors)
                 if "row" in texts:
                     errors.add(where, f"{block_at}: a block that shows an equation spans its diagram; drop its row")
+                if "group" in texts:
+                    errors.add(where, f"{block_at}: a block that shows an equation spans its diagram; drop its group")
             term = block.get("term")
             if "term" in block and (not isinstance(term, str) or not TERM_KEY.fullmatch(term)):
                 errors.add(where, f"{block_at}: term = {term!r} is not a key (a word)")
@@ -942,10 +928,12 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
             if not isinstance(returns, bool):
                 errors.add(where, f"{block_at}: returns = {returns!r} must be true or false")
                 returns = False
+            if returns and "group" in texts:
+                errors.add(where, f"{block_at}: a returning block is drawn under its list, alone; drop its group")
             if returns and (index != len(listed_blocks) - 1 or index < 2):
                 errors.add(where, f"{block_at}: returns = true only on the last block of a list of three or more: "
                                   "it closes the loop from the last block before it back to the first")
-            children = blocks_of(block, block_at, group) if "blocks" in block else []
+            children = blocks_of(block, block_at) if "blocks" in block else []
             diagram = block.get("diagram")
             if "diagram" in block and (not isinstance(diagram, str) or not diagram.strip()):
                 errors.add(where, f"{block_at}: diagram names the diagram of the block's blocks, one line of text")
@@ -954,12 +942,26 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
                 errors.add(where, f"{block_at}: diagram names the diagram of the block's blocks, and it has none")
             if "blocks" in block and not children and isinstance(block["blocks"], list):
                 errors.add(where, f"{block_at}: blocks is empty")
-            kept.append({"id": block_id, "label": label.strip(), "page": page_id, "group": group,
-                         "carries": texts.get("carries"), "row": texts.get("row"), "shows": texts.get("shows"), "term": term,
+            kept.append({"id": block_id, "label": label.strip(), "page": page_id,
+                         "carries": texts.get("carries"), "row": texts.get("row"), "group": texts.get("group"), "shows": texts.get("shows"), "term": term,
                          "diagram": diagram.strip() if children and isinstance(diagram, str) else None,
                          "returns": returns, "blocks": children})
         if any(block["row"] for block in kept) and any(block["returns"] for block in kept):
             errors.add(where, f"{at}: a list with rows has no returning block; drop one or the other")
+        # A group is one frame: its blocks follow one another in the list, all in one row.
+        closed_groups = set()
+        for previous, block in zip([None] + kept, kept):
+            name = block["group"]
+            if previous and previous["group"] and previous["group"] != name:
+                closed_groups.add(previous["group"])
+            if not name:
+                continue
+            if name in closed_groups:
+                errors.add(where, f"block {block['label']!r}: group {name!r} is drawn as one frame, so its blocks follow one "
+                                  "another; another block stands between this one and the group's others")
+                closed_groups.discard(name)
+            elif previous and previous["group"] == name and previous["row"] != block["row"]:
+                errors.add(where, f"block {block['label']!r}: group {name!r} spans two rows; a frame holds blocks of one row")
         showing = [block for block in kept if block["shows"]]
         if len(showing) > 1:
             errors.add(where, f"{at}: one block of a list may show an equation; {listed(block['label'] for block in showing)} do")
@@ -978,11 +980,10 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
     root_page = named_page(deck, "the deck's page")
     if not isinstance(deck.get("diagram"), str) or not deck["diagram"].strip():
         errors.add(where, "needs diagram = \"<the name of the top diagram>\"")
-    blocks = blocks_of(deck, "the deck", None) if deck.get("blocks") else []
+    blocks = blocks_of(deck, "the deck") if deck.get("blocks") else []
     if not blocks:
         errors.add(where, "needs [[blocks]]: the blocks of the top diagram")
-    return {"id": root_page, "page": root_page, "diagram": str(deck.get("diagram", "")).strip(),
-            "groups": [{"key": key, "name": name.strip()} for key, name in groups.items()], "blocks": blocks}
+    return {"id": root_page, "page": root_page, "diagram": str(deck.get("diagram", "")).strip(), "blocks": blocks}
 
 
 # ==== build ====

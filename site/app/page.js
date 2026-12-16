@@ -133,7 +133,10 @@
       }
     };
     const add = (node) => {
-      if (node.diagram) diagrams.push(el('div', { class: 'deck-band', 'data-block': node.id }, VIEWER.deck.diagram(node, { title: VIEWER.deck.diagramTitle(node), onPick: onPick })));
+      if (node.diagram) {
+        diagrams.push(el('div', { class: 'deck-band', 'data-block': node.id }, [el('p', { class: 'deck-band-title', text: VIEWER.deck.diagramTitle(node) }),
+          VIEWER.deck.diagram(node, { onPick: onPick })]));
+      }
       node.blocks.forEach(add);
     };
     add(VIEWER.deck.root);
