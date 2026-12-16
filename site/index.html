@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- ABOUTME: The wiki viewer: a thin top line (where the reader is, then the buttons), the page filling the window, the mentions pane beside it (closed by default), the quick-open and keys dialogs, then classic scripts in dependency order. -->
+<!-- ABOUTME: The wiki viewer: a thin top line (where the reader is, then the buttons), the page filling the window, the mentions pane beside it (closed by default), present mode's canvas over it all (hidden until presenting), the quick-open and keys dialogs, then classic scripts in dependency order. -->
 <!-- ABOUTME: Entry point: open from disk after tools/build.py, through tools/serve.py, or as dist/wiki.html (tools/build.py --bundle). -->
 <html lang="en">
 <head>
@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="style/tokens.css">
 <link rel="stylesheet" href="style/chrome.css">
 <link rel="stylesheet" href="style/page.css">
+<link rel="stylesheet" href="style/present.css">
 <!-- The theme is set before the first paint, so a dark page never flashes light. -->
 <script src="app/theme.js"></script>
 </head>
@@ -19,6 +20,7 @@
   <nav id="crumb" class="crumb" aria-label="Where you are"></nav>
   <span class="spacer"></span>
   <button type="button" id="open-search" class="tool search-button" title="Jump to a page (ff or /); to a heading: fs or Ctrl-K">Jump to</button>
+  <button type="button" id="open-present" class="tool" title="Present: the slide being read, else the talk's first diagram (p)">Present</button>
   <button type="button" id="toggle-theme" class="tool icon" title="Light or dark (t)" aria-label="Light or dark">◐</button>
   <button type="button" id="open-keys" class="tool icon" title="Keys (?)" aria-label="Keys">?</button>
 </header>
@@ -29,6 +31,16 @@
     <div class="mentions-head"><span>Mentions</span><button type="button" class="icon-button mentions-close" title="Close (gm)" aria-label="Close">×</button></div>
     <div class="mentions-body"></div>
   </aside>
+</div>
+
+<!-- Present mode (present.js): a 16:9 canvas scaled to the window, and a few quiet controls in its corner. -->
+<div id="present" class="present" tabindex="-1" aria-label="Present mode" hidden>
+  <div class="present-canvas"></div>
+  <div class="present-controls">
+    <button type="button" class="present-back" title="Back (←)" aria-label="Back">‹</button>
+    <button type="button" class="present-forward" title="Forward (→, Space)" aria-label="Forward">›</button>
+    <button type="button" class="present-leave" title="The page, in reading mode (p)">Page</button>
+  </div>
 </div>
 
 <!-- Its mode (pages or headings) sets data-mode, the placeholder, the labels and the hint's end: quickopen.js MODES. -->
@@ -57,6 +69,9 @@
     <dt><kbd>gm</kbd></dt><dd>the mentions pane: what mentions this page and what it mentions; drag its edge to resize</dd>
     <dt><kbd>gh</kbd></dt><dd>the index of every page</dd>
     <dt><kbd>t</kbd></dt><dd>light / dark</dd>
+    <dt><kbd>p</kbd></dt><dd>present: the slide being read, else the talk's first diagram; in present mode, back to the page at that place</dd>
+    <dt><kbd>→</kbd> <kbd>Space</kbd> <kbd>←</kbd></dt><dd>presenting: forward / back along the talk (also <kbd>↓</kbd>, PageDown / PageUp, Shift-Space); on a diagram, forward enters the lit block, a click any</dd>
+    <dt><kbd>Esc</kbd> <kbd>↑</kbd></dt><dd>presenting: up to the enclosing diagram; from a page reached by a link, back to the talk</dd>
     <dt><kbd>?</kbd></dt><dd>this list</dd>
   </dl>
   <p class="dialog-note">The address bar names the page and heading, so a link opens exactly here. The <strong>#</strong> beside a heading links to it and copies the link.</p>
@@ -69,11 +84,13 @@
 <script src="vendor/marked.umd.js"></script>
 <script src="vendor/temml.min.js"></script>
 <script src="data/graph.js"></script>
-<!-- The model knows nothing of the page; the frame holds the route, the preferences and the DOM builder; markdown, page, quick-open, the mentions pane, the link hints and the keys build on them. -->
+<!-- The model knows nothing of the page; the frame holds the route, the preferences and the DOM builder; markdown, the deck, page, present mode, quick-open, the mentions pane, the link hints and the keys build on them. -->
 <script src="app/model.js"></script>
 <script src="app/frame.js"></script>
 <script src="app/markdown.js"></script>
+<script src="app/deck.js"></script>
 <script src="app/page.js"></script>
+<script src="app/present.js"></script>
 <script src="app/quickopen.js"></script>
 <script src="app/mentions-pane.js"></script>
 <script src="app/hints.js"></script>

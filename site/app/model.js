@@ -1,4 +1,4 @@
-// ABOUTME: Indexes graph.json for the viewer: pages, kinds and refs by id, mentions both ways, headings, and the entries quick-open searches; knows nothing of the DOM.
+// ABOUTME: Indexes graph.json for the viewer: pages, kinds and refs by id, the deck as built, mentions both ways, headings, and the entries quick-open searches; knows nothing of the DOM.
 // ABOUTME: Entry point: WIKI.model.build(graph) once at boot, then WIKI.model.page(id), .mentions(pageId), .mentionedBy(pageId), .entries.pages and .entries.headings, .slug(text).
 (function () {
   'use strict';
@@ -28,6 +28,7 @@
     model.pages = graph.pages || [];
     model.refs = graph.refs || [];
     model.numberSources = (graph.number_sources && graph.number_sources.values) || [];
+    model.deck = graph.deck || null;
     model.kindById = Object.fromEntries(model.kinds.map((kind) => [kind.id, kind]));
     model.pageById = Object.fromEntries(model.pages.map((page) => [page.id, page]));
     model.refById = Object.fromEntries(model.refs.map((ref) => [ref.id, ref]));

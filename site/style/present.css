@@ -1,0 +1,97 @@
+/* ABOUTME: The deck's diagrams (in present mode and on the page the deck starts on) and present mode: the overlay over the whole window, the 16:9 canvas scaled into it (present.js), the strip over a slide, a slide's text, figure and demo sized to the canvas, a reference part scrolling inside it, the quiet controls in the corner. */
+/* ABOUTME: Entry point: linked by site/index.html after page.css; sizes on the canvas are in its own px (1600 × 900 before scaling), so they never follow the page's text size. */
+
+/* ==== a diagram (deck.js): blocks left to right, arrows between, a returning block under them ==== */
+
+.deck-diagram { display: block; width: 100%; height: auto; font-family: var(--font); overflow: visible; }
+.deck-title { fill: var(--ink-3); font-size: 26px; font-weight: 700; letter-spacing: 0.08em; }
+.deck-block { cursor: pointer; outline: none; }
+.deck-block-box { fill: var(--surface); stroke: var(--kind); stroke-width: 3; }
+.deck-block-behind { fill: var(--surface-2); stroke: var(--kind); stroke-width: 2; }
+.deck-block-label { fill: var(--ink); font-weight: 650; }
+.deck-block:hover .deck-block-box, .deck-block:focus-visible .deck-block-box { fill: var(--surface-2); }
+.deck-block:focus-visible .deck-block-box { stroke-width: 5; }
+.deck-block.missing .deck-block-box { stroke-dasharray: 10 8; }
+/* The block the forward key enters; one already visited drawn faint. */
+.deck-block.lit .deck-block-box { stroke: var(--accent); stroke-width: 6; fill: var(--accent-soft); }
+.deck-block.dimmed { opacity: 0.4; }
+.deck-arrow { fill: none; stroke: var(--ink-3); stroke-width: 3; }
+.deck-arrowhead { fill: var(--ink-3); }
+
+/* On the deck's first page in reading mode: one band per diagram, top to bottom, as wide as the column. */
+.deck-band { margin: 0.6em 0 1.6em; }
+
+/* ==== present mode ==== */
+
+/* While presenting, the page under the canvas does not scroll with the wheel. */
+.presenting .reader { overflow: hidden; }
+.present { position: fixed; inset: 0; z-index: 15; background: color-mix(in srgb, var(--bg) 70%, #000); outline: none; overflow: hidden; }
+.present[hidden] { display: none; }
+.present-canvas {
+  position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0;
+  display: flex; flex-direction: column; overflow: hidden; background: var(--bg);
+}
+
+/* A diagram fills the canvas, centred. */
+.present-diagram { flex: 1; min-height: 0; display: flex; align-items: center; padding: 0 0 40px; }
+
+/* The strip: the enclosing diagram in one thin line at the top. */
+.present-strip {
+  flex: none; display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 36px;
+  border-bottom: 1px solid var(--line-2); background: var(--surface); font-size: 21px; white-space: nowrap;
+}
+.present-strip button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; color: var(--ink-2); }
+.present-strip button:hover { background: var(--hover); color: var(--ink); }
+.strip-separator { color: var(--ink-3); }
+.strip-blocks { display: flex; align-items: center; gap: 0; list-style: none; margin: 0; padding: 0; min-width: 0; }
+.strip-blocks li { display: flex; align-items: center; }
+.strip-blocks li + li::before { content: "→"; color: var(--ink-3); margin: 0 4px; }
+.strip-blocks li:has(> .returns)::before { content: "↺"; margin-left: 14px; }
+.strip-block { border-bottom: 3px solid transparent !important; border-radius: 6px 6px 0 0 !important; }
+.strip-block.lit { color: var(--ink) !important; font-weight: 700; background: var(--accent-soft) !important; border-bottom-color: var(--accent) !important; }
+.strip-block.dimmed { opacity: 0.45; }
+.strip-page { font-weight: 650; color: var(--ink); border-left: 4px solid var(--kind); padding-left: 10px; overflow: hidden; text-overflow: ellipsis; }
+.strip-where { color: var(--ink-3); font-size: 0.9em; }
+
+/* A slide: the page's styles at the canvas's size, its text over the whole width. */
+.present .page { --measure: 100cqw; --page-gutter: 0px; max-width: none; margin: 0; container-type: inline-size; }
+.present .page::after { content: none; }
+.present .anchor { display: none; }
+.present-slide { flex: 1; min-height: 0; padding: 44px 84px 40px; font-size: 30px; line-height: 1.4; }
+.slide-body { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.slide-body > * { flex: none; }
+.slide-body > :first-child { margin-top: 0; }
+.slide-body > :last-child { margin-bottom: 0; }
+.slide-body h2, .slide-title { font-size: 1.55em; line-height: 1.2; margin: 0 0 0.45em; padding: 0; border: 0; font-weight: 720; }
+.slide-body h3 { font-size: 1.2em; margin: 0.6em 0 0.3em; }
+.slide-body p { margin: 0.35em 0; }
+/* A figure or demo takes the room the text leaves, never less than a third of the canvas (less is
+   reported as overflow by the fit check), centred in it. */
+.slide-body > p:has(> :is(img.figure, .demo-holder)) {
+  flex: 1 1 0; min-height: 300px; display: flex; align-items: center; justify-content: center; margin: 0.4em 0 0;
+}
+.slide-body > p:has(> img.figure)::before, .slide-body > p:has(> img.figure)::after { content: none; }
+.present .slide-body img.figure { margin: 0; max-width: 100%; max-height: 100%; }
+.present .slide-body img.figure:not(.raster) { width: 100%; height: 100%; object-fit: contain; }
+.demo-holder { flex: none; overflow: hidden; }
+.present .slide-body iframe.demo { margin: 0; transform-origin: 0 0; }
+/* The caption under a figure or demo. */
+.slide-body > p:has(> :is(img.figure, .demo-holder)) + p:has(> em:only-child) { font-size: 0.8em; margin-top: 0.4em; color: var(--ink-2); }
+
+/* A reference part on the canvas scrolls in its own box, at a size read from a room's back. */
+.present-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; outline: none; }
+.present-reference { font-size: 24px; padding: 36px 84px 60px; }
+.present-reference .page-head { margin-bottom: 0.8em; }
+.present-reference img.figure { max-height: 640px; }
+
+/* The corner's controls: quiet until the pointer comes near. */
+.present-controls { position: absolute; right: 12px; bottom: 10px; display: flex; gap: 4px; opacity: 0.18; transition: opacity 0.2s; }
+.present-controls:hover, .present-controls:focus-within { opacity: 1; }
+.present-controls button {
+  height: 30px; min-width: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-2);
+}
+.present-controls button:hover { border-color: var(--accent); color: var(--accent-ink); }
+
+@media print {
+  .present { display: none !important; }
+}

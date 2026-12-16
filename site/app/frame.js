@@ -1,5 +1,5 @@
-// ABOUTME: The view state and what every layer above shares: the route (page and heading) in the URL hash (an empty hash opens [meta] landing), the reader's preferences (text size, mentions pane) in localStorage, an event bus, and the DOM builder.
-// ABOUTME: Entry point: WIKI.frame.init() at boot; .go(route, options), .href(route), .route, .prefs, .setPref(name, value), .on(event, handler), .el(tag, attrs, children), .copyToClipboard(copiedText, copiedMessage, refusedMessage).
+// ABOUTME: The view state and what every layer above shares: the route (page, heading and, in present mode, slide) in the URL hash (an empty hash opens [meta] landing), the reader's preferences (text size, mentions pane) in localStorage, an event bus, and the DOM builder.
+// ABOUTME: Entry point: WIKI.frame.init() at boot; .go(route, options), .href(route), .parseHash(hashText), .route, .prefs, .setPref(name, value), .on(event, handler), .el(tag, attrs, children), .copyToClipboard(copiedText, copiedMessage, refusedMessage).
 (function () {
   'use strict';
   const WIKI = window.WIKI;
@@ -53,26 +53,32 @@
 
   // ==== the route: what the URL names ====
 
-  // `#p=<page id>&h=<heading slug>`; no `p` is the index. The browser keeps the history entries
+  // `#p=<page id>&h=<heading slug>`; no `p` is the index. `&s=<slide>` is present mode (present.js):
+  // a slide's number (1 the first), `diagram` (the diagram of the page's blocks in the deck) or
+  // `reference` (the reference part in the canvas). The browser keeps the history entries
   // (frame.go decides which movements make one); frame.js only reads the hash.
-  frame.route = { page: null, heading: null };
+  frame.route = { page: null, heading: null, slide: null };
 
   function parseHash(hashText) {
-    const route = { page: null, heading: null };
+    const route = { page: null, heading: null, slide: null };
     for (const pair of hashText.replace(/^#/, '').split('&')) {
       const cut = pair.indexOf('=');
       if (cut < 0) continue;
       const routeValue = decodeURIComponent(pair.slice(cut + 1));
       if (pair.slice(0, cut) === 'p') route.page = routeValue || null;
       if (pair.slice(0, cut) === 'h') route.heading = routeValue || null;
+      if (pair.slice(0, cut) === 's') route.slide = /^\d+$/.test(routeValue) ? Number(routeValue) : routeValue || null;
     }
+    if (!route.page) route.slide = null;
     return route;
   }
+  frame.parseHash = parseHash;
 
   frame.href = function (route) {
     // The index: the bare address, or `#index` when the bare address opens a landing page (init).
     if (!route || !route.page) return WIKI.model.meta.landing ? '#index' : '#';
-    return '#p=' + encodeURIComponent(route.page) + (route.heading ? '&h=' + encodeURIComponent(route.heading) : '');
+    return '#p=' + encodeURIComponent(route.page) + (route.heading ? '&h=' + encodeURIComponent(route.heading) : '') +
+      (route.slide !== null && route.slide !== undefined ? '&s=' + encodeURIComponent(route.slide) : '');
   };
   frame.absoluteHref = (route) => location.href.replace(/#.*$/, '') + frame.href(route);
 
@@ -126,7 +132,7 @@
     frame.go(parseHash(link.getAttribute('href')));
   }
 
-  const sameRoute = (first, second) => first.page === second.page && first.heading === second.heading;
+  const sameRoute = (first, second) => first.page === second.page && first.heading === second.heading && first.slide === second.slide;
 
   // A typed or clicked link outside frame.go: the hash changed under us. Back and Forward come
   // through onHistoryMove first, so the 'hashchange' after them finds the route already read.
@@ -217,7 +223,7 @@
     // address so a reload stays there. The index is then `#index` (frame.href), one `gh` or crumb click away.
     const landing = WIKI.model.meta.landing;
     if (!location.hash.replace(/^#/, '') && landing && WIKI.model.page(landing)) {
-      frame.route = { page: landing, heading: null };
+      frame.route = { page: landing, heading: null, slide: null };
       try {
         history.replaceState(null, '', frame.href(frame.route));
       } catch (error) {

@@ -78,7 +78,8 @@
   hints.show = function () {
     hints.hide();
     const found = [];
-    document.querySelectorAll(HINT_SCOPES).forEach((scope) => {
+    // Presenting, only the canvas: the page under it is out of sight.
+    document.querySelectorAll(WIKI.present.isActive() ? '#present' : HINT_SCOPES).forEach((scope) => {
       scope.querySelectorAll(HINTED_SELECTOR).forEach((hinted) => {
         const start = visibleStart(hinted);
         if (start) found.push({ hinted: hinted, start: start });

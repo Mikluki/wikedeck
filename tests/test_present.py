@@ -1,0 +1,264 @@
+# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide without a heading, a demo scaled to fit, wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
+# ABOUTME: Entry point: `just test-all` (with the rest of the browser suite); under plain `just test` it skips.
+import unittest
+from pathlib import Path
+
+from browser_case import BrowserCase
+from wiki_fixture import PRESENT_OVERRIDES, tall_demo, write_data
+
+# The talk's path over the fixture's deck (wiki_fixture.PRESENT_OVERRIDES).
+PATH = ["#p=first-argument&s=diagram", "#p=p-bit-array&s=1", "#p=p-bit-array&s=2", "#p=gibbs-sweep&s=diagram",
+        "#p=clock-tree&s=1", "#p=open-question&s=reference"]
+DEMO_HEIGHT = 1200  # taller than the canvas, so it must scale down
+
+
+class Present(BrowserCase):
+    """The fixture with a deck and slides, presented."""
+
+    @classmethod
+    def data_root(cls, root: Path) -> Path:
+        return write_data(root, {**PRESENT_OVERRIDES, "demos/share.html": tall_demo(DEMO_HEIGHT)})
+
+    def present(self, hash_text, base=None):
+        """Open a stop of the talk and wait until its canvas has settled."""
+        self.open(hash_text.lstrip("#"), base)
+        self.settled()
+
+    def settled(self):
+        self.page.wait_for_selector("#present .present-canvas[data-settled]")
+        self.page.wait_for_timeout(50)
+
+    def press(self, key):
+        self.page.keyboard.press(key)
+        self.settled()
+
+    def hash(self):
+        return self.page.evaluate("location.hash")
+
+    def diagram_blocks(self):
+        """Each block of the diagram on the canvas: its label and whether it is lit or dimmed."""
+        return self.page.evaluate("""Array.from(document.querySelectorAll('#present .deck-block')).map((block) => [
+            block.getAttribute('aria-label'), block.classList.contains('lit') ? 'lit' : block.classList.contains('dimmed') ? 'dimmed' : ''])""")
+
+    def strip(self):
+        return self.page.evaluate("""(() => { const strip = document.querySelector('#present .present-strip');
+            return { crumbs: Array.from(strip.querySelectorAll('.strip-crumb')).map((crumb) => crumb.textContent),
+                     blocks: Array.from(strip.querySelectorAll('.strip-block')).map((block) =>
+                       block.textContent + (block.classList.contains('lit') ? '*' : block.classList.contains('dimmed') ? '~' : '')),
+                     where: strip.querySelector('.strip-where').textContent }; })()""")
+
+    # ==== in and out ====
+
+    def test_p_opens_the_top_diagram_on_a_16_9_canvas_letterboxed_in_the_window(self):
+        self.page.set_viewport_size({"width": 1000, "height": 900})
+        self.open("p=first-argument")
+        self.assertFalse(self.page.is_visible("#present"))
+        self.page.keyboard.press("p")
+        self.settled()
+        self.assertEqual(self.hash(), "#p=first-argument&s=diagram")
+        canvas = self.page.evaluate("(() => { const box = document.querySelector('.present-canvas').getBoundingClientRect();"
+                                    " return [box.left, box.top, box.width, box.height]; })()")
+        self.assertAlmostEqual(canvas[2], 1000, delta=1)
+        self.assertAlmostEqual(canvas[2] / canvas[3], 16 / 9, delta=0.01)
+        self.assertAlmostEqual(canvas[1], (900 - canvas[3]) / 2, delta=1)  # letterboxed: centred, bands above and below
+        self.assertEqual(self.diagram_blocks(), [["Question", ""], ["Array", "lit"], ["Sweep", ""]])
+        self.assertEqual(self.page.text_content("#present .deck-title"), "FIXTURE CHAIN")
+        self.assertEqual(self.page.locator("#present .deck-block.has-blocks").get_attribute("aria-label"), "Sweep")
+        self.assertEqual(self.page.locator("#present .deck-arrow").count(), 3)  # one between the two, two around the loop
+
+    def test_the_present_button_and_the_page_control(self):
+        self.open("p=gibbs-sweep")
+        self.page.click("#open-present")
+        self.settled()
+        self.assertEqual(self.hash(), "#p=first-argument&s=diagram")  # a page with no slides: the talk's start
+        self.page.click("#present .deck-block[aria-label='Array']")
+        self.settled()
+        self.assertEqual(self.hash(), "#p=p-bit-array&s=1")
+        self.page.click("#present .present-leave")
+        self.page.wait_for_selector("#present", state="hidden")
+        self.assertEqual(self.hash(), "#p=p-bit-array")
+
+    def test_p_drops_to_the_page_at_the_slide_and_back(self):
+        self.page.set_viewport_size({"width": 1000, "height": 400})
+        self.present("p=p-bit-array&s=2")
+        self.page.keyboard.press("p")
+        self.page.wait_for_selector("#present", state="hidden")
+        self.page.wait_for_timeout(150)
+        self.assertEqual(self.hash(), "#p=p-bit-array")
+        rule = self.page.evaluate("document.querySelector('.slide-break[data-slide=\"2\"]').getBoundingClientRect().top"
+                                  " - document.getElementById('reader').getBoundingClientRect().top")
+        self.assertAlmostEqual(rule, 0, delta=2)
+        self.page.keyboard.press("p")
+        self.settled()
+        self.assertEqual(self.hash(), "#p=p-bit-array&s=2")
+        # Read further, into the reference part: `p` returns to the stop it left from.
+        self.page.keyboard.press("p")
+        self.page.wait_for_selector("#present", state="hidden")
+        self.page.evaluate("document.getElementById('reader').scrollTop = document.querySelector('.reference-break').offsetTop")
+        self.page.keyboard.press("p")
+        self.settled()
+        self.assertEqual(self.hash(), "#p=p-bit-array&s=2")
+
+    # ==== walking the talk ====
+
+    def test_arrows_walk_the_path_end_to_end_and_back(self):
+        self.present(PATH[0])
+        walked = [self.hash()]
+        for key in ("ArrowRight", "Space", "PageDown", "ArrowDown", "ArrowRight", "ArrowRight"):
+            self.press(key)
+            walked.append(self.hash())
+        self.assertEqual(walked, PATH + [PATH[-1]])  # the end: forward stays
+        back = []
+        for key in ("ArrowLeft", "Shift+Space", "PageUp", "ArrowLeft", "ArrowLeft", "ArrowLeft"):
+            self.press(key)
+            back.append(self.hash())
+        self.assertEqual(back, list(reversed(PATH[:-1])) + [PATH[0]])
+
+    def test_up_returns_to_the_enclosing_diagram_lit_on_the_next_block_with_visited_ones_dimmed(self):
+        self.present(PATH[0])
+        for _ in range(4):
+            self.press("ArrowRight")
+        self.assertEqual(self.hash(), "#p=clock-tree&s=1")
+        self.press("Escape")
+        self.assertEqual(self.hash(), "#p=gibbs-sweep&s=diagram")
+        self.assertEqual(self.page.text_content("#present .deck-title"), "SWEEP › INSIDE THE SWEEP")
+        self.assertEqual(self.diagram_blocks(), [["Clock", "dimmed"]])
+        self.press("ArrowUp")
+        self.assertEqual(self.hash(), "#p=first-argument&s=diagram")
+        self.assertEqual(self.diagram_blocks(), [["Question", "lit"], ["Array", "dimmed"], ["Sweep", "dimmed"]])
+        self.press("ArrowRight")  # forward enters the lit block
+        self.assertEqual(self.hash(), "#p=open-question&s=reference")
+        self.press("Escape")
+        self.press("Escape")  # the top diagram has none above it
+        self.assertEqual(self.hash(), "#p=first-argument&s=diagram")
+
+    def test_the_strip_shows_the_enclosing_diagram_with_the_block_lit(self):
+        self.present("p=p-bit-array&s=2")
+        self.assertEqual(self.strip(), {"crumbs": [], "blocks": ["Array*", "Sweep", "Question"], "where": "2 / 2"})
+        self.assertTrue(self.page.evaluate("getComputedStyle(document.querySelector('#present .strip-blocks li:last-child'), '::before').content.includes('↺')"))
+        self.present("p=clock-tree&s=1")
+        self.assertEqual(self.strip(), {"crumbs": ["Sweep"], "blocks": ["Clock*"], "where": "1 / 1"})
+        self.page.click("#present .strip-crumb")
+        self.settled()
+        self.assertEqual(self.hash(), "#p=gibbs-sweep&s=diagram")
+
+    # ==== a slide ====
+
+    def test_the_pages_title_shows_on_a_first_slide_without_a_heading_only(self):
+        self.present("p=p-bit-array&s=1")
+        self.assertEqual(self.page.inner_text("#present .slide-title"), "p-bit array")
+        self.press("ArrowRight")
+        self.assertEqual(self.page.locator("#present .slide-title").count(), 0)
+        self.assertEqual(self.page.inner_text("#present .slide-body h2"), "Area")
+        self.present("p=clock-tree&s=1")
+        self.assertEqual(self.page.locator("#present .slide-title").count(), 0)
+        self.assertEqual(self.page.locator("#present .anchor:visible").count(), 0)
+
+    def test_a_demo_taller_than_the_canvas_scales_to_fit_and_still_works(self):
+        self.present("p=clock-tree&s=1")
+        fit = self.page.evaluate("""(() => { const canvas = document.querySelector('.present-canvas');
+            const scale = canvas.getBoundingClientRect().width / canvas.offsetWidth;
+            const holder = document.querySelector('#present .demo-holder').getBoundingClientRect();
+            const body = document.querySelector('#present .slide-body');
+            return { holderBottom: (holder.bottom - canvas.getBoundingClientRect().top) / scale, canvasHeight: canvas.offsetHeight,
+                     frameHeight: document.querySelector('#present iframe.demo').offsetHeight,
+                     overflow: body.scrollHeight - body.clientHeight }; })()""")
+        self.assertEqual(fit["frameHeight"], DEMO_HEIGHT + 2)  # laid out at its own height, inside its border
+        self.assertLess(fit["holderBottom"], fit["canvasHeight"])
+        self.assertLessEqual(fit["overflow"], 0)
+        self.page.frame_locator("#present iframe.demo").locator("#share").fill("70")
+        self.assertEqual(self.page.frame_locator("#present iframe.demo").locator("#shown").inner_text(), "70")
+
+    # ==== links ====
+
+    def test_a_link_to_a_page_with_no_slides_opens_its_reference_part_at_the_heading_and_back_returns(self):
+        self.present("p=p-bit-array&s=1")
+        self.page.click('#present a.page-link:has-text("Berkeley chip › The chip")')
+        self.settled()
+        self.assertEqual(self.hash(), "#p=berkeley-ref&h=the-chip&s=reference")
+        # The heading at the box's top, or as near as the box scrolls (the part is short).
+        scroll = self.page.evaluate("""(() => { const box = document.querySelector('#present .present-scroll');
+            const heading = box.querySelector('[data-slug="the-chip"]');
+            return [box.scrollTop, Math.min(heading.offsetTop - 16, box.scrollHeight - box.clientHeight)]; })()""")
+        self.assertGreater(scroll[0], 0)
+        self.assertAlmostEqual(scroll[0], scroll[1], delta=1)
+        self.assertEqual(self.strip()["crumbs"], ["↩ Array"])
+        self.press("Escape")  # off the path, Esc returns to the talk
+        self.assertEqual(self.hash(), "#p=p-bit-array&s=1")
+        self.page.click('#present a.page-link:has-text("Berkeley chip › The chip")')
+        self.settled()
+        self.press("H")  # and Back to where the presenter was
+        self.assertEqual(self.hash(), "#p=p-bit-array&s=1")
+
+    def test_a_link_to_a_heading_on_a_slide_opens_that_slide(self):
+        self.present("p=clock-tree&s=1")
+        self.page.click('#present a.page-link:has-text("p-bit array › Area")')
+        self.settled()
+        self.assertEqual(self.hash(), "#p=p-bit-array&s=2")
+
+    def test_j_and_k_scroll_a_reference_part_and_reading_keys_wait(self):
+        self.present("p=open-question&s=reference")
+        self.page.keyboard.press("G")  # a reading key with no meaning on the canvas
+        self.page.keyboard.press("]")
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.hash(), "#p=open-question&s=reference")
+        self.page.evaluate("document.querySelector('#present .present-reference').append(Object.assign(document.createElement('div'), { style: 'height: 3000px' }))")
+        self.page.keyboard.press("j")
+        self.page.wait_for_timeout(400)
+        self.assertGreater(self.page.evaluate("document.querySelector('#present .present-scroll').scrollTop"), 0)
+        self.assertEqual(self.page.evaluate("document.getElementById('reader').scrollTop"), 0)  # not the page under the canvas
+
+    def test_fd_labels_only_the_links_on_the_canvas(self):
+        self.present("p=p-bit-array&s=1")
+        self.page.keyboard.type("fd")
+        self.page.wait_for_selector(".hint")
+        self.assertEqual(self.page.locator(".hint").count(), 2)  # the sweep and the chip; nothing of the page under the canvas
+        self.page.keyboard.press("Escape")
+
+    # ==== theme and bundle ====
+
+    def test_the_theme_toggles_while_presenting_and_the_demo_follows(self):
+        self.present("p=clock-tree&s=1")
+        start = self.page.evaluate("document.documentElement.dataset.theme")
+        self.page.keyboard.press("t")
+        theme = self.page.evaluate("document.documentElement.dataset.theme")
+        self.assertNotEqual(theme, start)
+        demo_frame = self.page.locator("#present iframe.demo").element_handle().content_frame()
+        demo_frame.wait_for_function("(theme) => document.documentElement.dataset.theme === theme", arg=theme, timeout=2000)
+
+    def test_present_mode_in_the_bundle(self):
+        self.present("p=clock-tree&s=1", base=self.bundle)
+        self.assertTrue(self.page.get_attribute("#present iframe.demo", "src").startswith("data:text/html;charset=utf-8;base64,"))
+        self.press("ArrowRight")
+        self.assertEqual(self.hash(), "#p=open-question&s=reference")
+
+    def test_keys_dialog_lists_the_present_keys(self):
+        self.open("p=first-argument")
+        self.page.keyboard.press("?")
+        listed = self.page.locator("#keys dt").all_inner_texts()
+        for key in ("p", "→", "Space", "←", "Esc", "↑"):
+            self.assertTrue(any(key in row.split() for row in listed), key)
+
+    # ==== reading mode ====
+
+    def test_reading_mode_shows_the_slides_under_rules_then_the_reference_part_under_its_divider(self):
+        self.open("p=p-bit-array")
+        body = self.page.evaluate("""Array.from(document.querySelectorAll('.page-body > *')).map((part) =>
+            part.matches('.slide-break') ? 'rule ' + part.dataset.slide : part.matches('.reference-break') ? part.textContent
+            : part.matches('.fold') ? 'fold ' + part.firstElementChild.dataset.slug : part.tagName)""")
+        self.assertEqual(body, ["P", "rule 2", "fold area", "Reference", "fold wide-table", "fold power-budget"])
+        self.open("p=gibbs-sweep")  # no slides: no divider
+        self.assertEqual(self.page.locator(".reference-break, .slide-break").count(), 0)
+
+    def test_the_decks_first_page_shows_its_diagrams_and_a_click_opens_a_blocks_page(self):
+        self.open("p=first-argument")
+        self.assertEqual(self.page.locator(".page-body .deck-band").count(), 2)
+        self.assertEqual(self.page.locator(".page-body .deck-title").all_text_contents(), ["FIXTURE CHAIN", "SWEEP › INSIDE THE SWEEP"])
+        self.assertEqual(self.page.locator(".page-body .reference-break").count(), 1)
+        self.page.click(".page-body .deck-block[aria-label='Clock']")
+        self.page.wait_for_selector('h1:has-text("Clock tree")')
+        self.assertEqual(self.hash(), "#p=clock-tree")
+
+
+if __name__ == "__main__":
+    unittest.main()

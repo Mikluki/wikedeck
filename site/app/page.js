@@ -103,13 +103,30 @@
 
   // The body as read: the slides top to bottom, each after the first under a quiet rule that names
   // its number (data-slide), then, under a "Reference" divider, the reference part. A page with no
-  // slides is its reference part alone, with no divider.
+  // slides is its reference part alone, with no divider. The page the deck starts on shows the
+  // deck's diagrams first, one band each, top to bottom, as its first slide (a click opens a block's
+  // page).
   function pageBody(shown) {
+    const diagrams = WIKI.deck.root && WIKI.deck.root.page === shown.id ? deckDiagrams() : [];
     const parts = shown.slides.map((slideSource, index) =>
-      (index ? '<hr class="slide-break" data-slide="' + (index + 1) + '">' : '') + markdown.render(slideSource, shown));
-    if (shown.slides.length && shown.reference) parts.push('<div class="reference-break" role="separator">Reference</div>');
+      (index || diagrams.length ? '<hr class="slide-break" data-slide="' + (index + 1) + '">' : '') + markdown.render(slideSource, shown));
+    if ((shown.slides.length || diagrams.length) && shown.reference) parts.push('<div class="reference-break" role="separator">Reference</div>');
     parts.push(markdown.render(shown.reference, shown));
-    return el('div', { class: 'page-body', html: parts.join('') });
+    const body = el('div', { class: 'page-body', html: parts.join('') });
+    body.prepend(...diagrams);
+    return body;
+  }
+
+  // Every diagram of the deck, the top one first, then each block's that has blocks, depth first.
+  function deckDiagrams() {
+    const diagrams = [];
+    const add = (node) => {
+      if (!node.blocks.length) return;
+      diagrams.push(el('div', { class: 'deck-band' }, WIKI.deck.diagram(node, { title: WIKI.deck.diagramTitle(node), onPick: (block) => frame.go({ page: block.page }) })));
+      node.blocks.forEach(add);
+    };
+    add(WIKI.deck.root);
+    return diagrams;
   }
 
   function pageView(shown) {
@@ -200,6 +217,30 @@
   }
 
   const bodyHeadings = () => Array.from(article.querySelectorAll('.page-body .fold > [data-slug]'));
+
+  // ==== slides in reading mode ====
+
+  // The slide at the reading line (a quarter down the reader), or null: a page with no slides, or the
+  // reader in its reference part.
+  page.slideAtReadingLine = function () {
+    const shown = shownPageId ? model.page(shownPageId) : null;
+    if (!shown || !shown.slides.length) return null;
+    const readingLine = reader.getBoundingClientRect().top + reader.clientHeight / 4;
+    const referenceBreak = article.querySelector('.reference-break');
+    if (referenceBreak && referenceBreak.getBoundingClientRect().top <= readingLine) return null;
+    let slideNumber = article.querySelector('.deck-band') ? null : 1; // over the deck's diagrams: none
+    for (const rule of article.querySelectorAll('.page-body .slide-break')) {
+      if (rule.getBoundingClientRect().top <= readingLine) slideNumber = Number(rule.dataset.slide);
+    }
+    return slideNumber;
+  };
+
+  // The reader brought to a slide's start: its rule at the top (the first slide, or a diagram: the
+  // page's top).
+  page.showSlide = function (slide) {
+    const rule = typeof slide === 'number' ? article.querySelector('.page-body .slide-break[data-slide="' + slide + '"]') : null;
+    reader.scrollTop = rule ? reader.scrollTop + offsetInReader(rule) : 0;
+  };
 
   page.isFolded = isFolded;
   page.toggleFold = (heading) => keepingPlace(heading, () => setFolded(heading, !isFolded(heading)));

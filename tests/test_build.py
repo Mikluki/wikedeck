@@ -12,7 +12,7 @@ import bib
 import build
 import check_refs
 import serve
-from wiki_fixture import DEMO, SCHEMA, write_data
+from wiki_fixture import DECK, DEMO, SCHEMA, write_data
 
 
 def page_text(front: str, body: str = "Text.\n") -> str:
@@ -167,29 +167,6 @@ class SlidesAndReference(_Fixture):
         self.assertFails(body("One.\n--- reference\n\n"), "nothing after --- reference")
         _, errors = self.build(body("| a | b |\n---|---\n| 1 | 2 |\n"))  # a table's delimiter row is no marker
         self.assertEqual(list(errors), [])
-
-
-DECK = """page = "first-argument"
-diagram = "Fixture chain"
-
-[[blocks]]
-label = "Array"
-page = "p-bit-array"
-
-[[blocks]]
-label = "Sweep"
-page = "gibbs-sweep"
-diagram = "Inside the sweep"
-
-  [[blocks.blocks]]
-  label = "Clock"
-  page = "clock-tree"
-
-[[blocks]]
-label = "Question"
-page = "open-question"
-returns = true
-"""
 
 
 class Deck(_Fixture):

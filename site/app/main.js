@@ -1,4 +1,4 @@
-// ABOUTME: Boots the viewer: reads window.GRAPH, builds the model, reads the route and preferences, mounts the page, quick-open, the mentions pane and the keys, and wires the top line.
+// ABOUTME: Boots the viewer: reads window.GRAPH, builds the model and the deck, reads the route and preferences, mounts the page, present mode, quick-open, the mentions pane and the keys, and wires the top line.
 // ABOUTME: Entry point: runs on load (the last script); no graph shows one message instead of the page, and a failed rebuild (tools/serve.py) shows its errors over the last good one.
 (function () {
   'use strict';
@@ -35,11 +35,13 @@
       return;
     }
     WIKI.model.build(window.GRAPH);
+    WIKI.deck.build();
     frame.init();
     applyScale();
     frame.on('prefs', (detail) => detail.name === 'scale' && applyScale());
 
     document.getElementById('open-search').addEventListener('click', () => WIKI.quickOpen.open('pages'));
+    document.getElementById('open-present').addEventListener('click', () => WIKI.present.toggle());
     document.getElementById('toggle-theme').addEventListener('click', () => WIKI.theme.toggle());
     document.getElementById('open-keys').addEventListener('click', () => WIKI.keys.showKeys());
 
@@ -47,6 +49,7 @@
     WIKI.keys.mount(document.getElementById('keys'));
     WIKI.mentionsPane.mount(document.getElementById('mentions-pane'), document.getElementById('mentions-divider'), document.getElementById('layout'));
     WIKI.page.mount(document.getElementById('reader'), document.getElementById('page'), document.getElementById('crumb'));
+    WIKI.present.mount(document.getElementById('present')); // after the page: its canvas takes the focus the page's render gives the reader
     showBuildErrors(window.GRAPH_ERRORS);
   }
 

@@ -632,8 +632,11 @@ class Viewer(BrowserCase):
     def test_mentions_pane_closed_by_default_then_one_hop_both_ways(self):
         self.open("p=p-bit-array")
         self.assertFalse(self.page.is_visible("#mentions-pane"))
-        # The top line: crumb, "Jump to", theme, keys; its buttons show no key hints, the keys are in their tooltips.
-        self.assertEqual(self.page.locator(".topbar button").evaluate_all("(buttons) => buttons.map((button) => button.id)"), ["open-search", "toggle-theme", "open-keys"])
+        # The top line: crumb, "Jump to", "Present", theme, keys; its buttons show no key hints, the keys are in their tooltips.
+        self.assertEqual(self.page.locator(".topbar button").evaluate_all("(buttons) => buttons.map((button) => button.id)"),
+                         ["open-search", "open-present", "toggle-theme", "open-keys"])
+        self.assertEqual(self.page.inner_text("#open-present"), "Present")
+        self.assertIn("(p)", self.page.get_attribute("#open-present", "title"))
         self.assertEqual(self.page.inner_text("#open-search"), "Jump to")
         self.assertIn("(ff or /)", self.page.get_attribute("#open-search", "title"))
         self.assertIn("fs or Ctrl-K", self.page.get_attribute("#open-search", "title"))

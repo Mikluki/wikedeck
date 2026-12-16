@@ -1,4 +1,4 @@
-// ABOUTME: The keyboard: `ff` and `/` quick-open's pages, `fs` and Ctrl-K its headings, `fd` link hints (hints.js), `j` `k` scroll a few lines (held: smoothly on), `u` `d` half a page, `gg` `G` start and end, `gm` the mentions pane, `gh` the index, `[` `]` previous and next heading (the ones not folded away), `zm` `zl` fold and unfold all, `za` the fold being read (a folded heading at the top, else the last heading above a quarter of the way down; that heading shows its `#`), `H` `L` back and forward, `cc` the page's file path onto the clipboard, `+` `-` `0` text size, `t` light or dark, `?` the list of keys.
+// ABOUTME: The keyboard: `ff` and `/` quick-open's pages, `fs` and Ctrl-K its headings, `fd` link hints (hints.js), `j` `k` scroll a few lines (held: smoothly on), `u` `d` half a page, `gg` `G` start and end, `gm` the mentions pane, `gh` the index, `[` `]` previous and next heading (the ones not folded away), `zm` `zl` fold and unfold all, `za` the fold being read (a folded heading at the top, else the last heading above a quarter of the way down; that heading shows its `#`), `H` `L` back and forward, `cc` the page's file path onto the clipboard, `+` `-` `0` text size, `t` light or dark, `p` present mode in or out, `?` the list of keys; presenting, → ↓ Space PageDown forward and ← PageUp Shift-Space back along the talk, Esc ↑ up to the enclosing diagram.
 // ABOUTME: Entry point: WIKI.keys.mount(keysDialog) once; the top line's buttons call the same actions.
 (function () {
   'use strict';
@@ -119,9 +119,12 @@
     requestAnimationFrame(scrollFrame);
   }
 
+  // What j k d u scroll: the reader, or presenting, the reference part's box on the canvas.
+  const scrollBox = () => WIKI.present.scrollBox() || document.getElementById('reader');
+
   function scrollFrame(time) {
     scrollFramePending = false;
-    const reader = document.getElementById('reader');
+    const reader = scrollBox();
     const run = scrollRun;
     if (!run) return;
     const elapsed = run.lastTime === null ? 16 : Math.min(50, time - run.lastTime);
@@ -140,7 +143,7 @@
 
   // j and k: held until the key comes up.
   function startScroll(direction) {
-    const reader = document.getElementById('reader');
+    const reader = scrollBox();
     const lineHeight = pageLineHeight();
     const distance = SCROLL_LINES * lineHeight;
     const speed = SCROLL_LINES_PER_SECOND * lineHeight;
@@ -156,7 +159,7 @@
   // u and d: half a page more than what is left of a run the same way; a repeat waits until less
   // than half a page is left, so a held key steps by half pages at the scroll's own speed.
   function scrollHalfPage(direction, repeat) {
-    const reader = document.getElementById('reader');
+    const reader = scrollBox();
     const halfPage = reader.clientHeight / 2;
     const speed = halfPage / HALF_PAGE_SECONDS;
     if (scrollRun && scrollRun.direction === direction) {
@@ -254,8 +257,25 @@
     ']': () => stepHeading(1),
     '[': () => stepHeading(-1),
     t: () => WIKI.theme.toggle(),
+    p: () => WIKI.present.toggle(),
     '?': () => keys.showKeys()
   };
+
+  // Presenting: the talk's keys, as Slidev's (a clicker sends PageDown and PageUp), and of the
+  // reading keys only those that make sense over the canvas; the rest would act on the page under it.
+  const PRESENT_ACTIONS = {
+    ArrowRight: () => WIKI.present.step(1),
+    ArrowDown: () => WIKI.present.step(1),
+    PageDown: () => WIKI.present.step(1),
+    ' ': (event) => WIKI.present.step(event.shiftKey ? -1 : 1),
+    ArrowLeft: () => WIKI.present.step(-1),
+    PageUp: () => WIKI.present.step(-1),
+    ArrowUp: () => WIKI.present.up(),
+    Escape: () => WIKI.present.up()
+  };
+  const PRESENT_READING_KEYS = ['/', 'H', 'L', 't', 'p', '?'];
+  const PRESENT_SCROLL_KEYS = ['j', 'k', 'd', 'u']; // only while a reference part scrolls on the canvas
+  const PRESENT_PREFIXES = ['f'];
 
   function onKey(event) {
     if (MODIFIER_KEYS.indexOf(event.key) >= 0) return; // Shift on its way to `G` keeps a `g` waiting
@@ -274,6 +294,17 @@
       const prefixAction = PREFIX_ACTIONS[prefixed][event.key];
       if (prefixAction) prefixAction();
       return;
+    }
+    if (WIKI.present.isActive()) {
+      const presentAction = PRESENT_ACTIONS[event.key];
+      if (presentAction) {
+        event.preventDefault();
+        presentAction(event);
+        return;
+      }
+      const allowed = PRESENT_READING_KEYS.includes(event.key) || PRESENT_PREFIXES.includes(event.key) ||
+        (PRESENT_SCROLL_KEYS.includes(event.key) && WIKI.present.scrollBox());
+      if (!allowed) return;
     }
     if (PREFIX_ACTIONS[event.key]) {
       event.preventDefault();

@@ -1,5 +1,5 @@
-# ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers (a rerun among them), a unit with exponents, figures, a demo (also in a note) and notes), written to a temp dir for tests.
-# ABOUTME: Entry point: write_data(root, overrides=None) -> the data dir; an override maps a path under data/ to new text (or None to delete it); tests never read the real data/.
+# ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers (a rerun among them), a unit with exponents, figures, a demo (also in a note) and notes), written to a temp dir for tests; and, for present mode, a deck and slides on two pages.
+# ABOUTME: Entry point: write_data(root, overrides=None) -> the data dir; an override maps a path under data/ to new text (or None to delete it); DECK and PRESENT_OVERRIDES add the talk's map and slides; tests never read the real data/ (but test_slides_fit, which checks the content).
 import struct
 import zlib
 from pathlib import Path
@@ -197,6 +197,47 @@ Nothing yet.
 ''',
 }
 
+# The talk's map over the fixture: a top diagram of three blocks, the last returning, the middle one holding one block.
+DECK = """page = "first-argument"
+diagram = "Fixture chain"
+
+[[blocks]]
+label = "Array"
+page = "p-bit-array"
+
+[[blocks]]
+label = "Sweep"
+page = "gibbs-sweep"
+diagram = "Inside the sweep"
+
+  [[blocks.blocks]]
+  label = "Clock"
+  page = "clock-tree"
+
+[[blocks]]
+label = "Question"
+page = "open-question"
+returns = true
+"""
+
+# For present mode, with DECK: the array in two slides (the first with no heading of its own, a link to a page with no
+# slides) and a reference part; the clock in one slide holding a demo taller than the canvas and a link to a slide's
+# heading; the chip's page long enough above its heading that the canvas must scroll to it. The talk's path: the top diagram, the array's two slides, the sweep's diagram, the clock's slide, the
+# question's reference part.
+PRESENT_OVERRIDES = {
+    "deck.toml": DECK,
+    "pages/hardware/p-bit-array.md": PAGES["pages/hardware/p-bit-array.md"].replace(
+        "The array runs a [[gibbs-sweep]] in place; the chip is in [[berkeley-ref#the-chip]].\n\n## Wide table\n",
+        "The array runs a [[gibbs-sweep]] in place; the chip is in [[berkeley-ref#the-chip]].\n\n---\n\n## Area\n\n"
+        "Most area is the sum [@2024patel_pass].\n\n--- reference\n\n## Wide table\n").replace(
+        "## Area\n\nMost area is the sum [@2024patel_pass].\n\n## Power budget", "## Power budget"),
+    "pages/open/clock-tree.md": PAGES["pages/open/clock-tree.md"].replace(
+        "One clock for the whole array.\n\n![A slider", "## The clock is one\n\n![A slider").replace(
+        "*Drag it.*\n", "*Drag it; the area is on [[p-bit-array#area]].*\n\n--- reference\n\nOne clock for the whole array.\n"),
+    "pages/reference/berkeley-ref.md": PAGES["pages/reference/berkeley-ref.md"].replace(
+        "+++\n## The chip", "+++\n" + "A paragraph above the chip.\n\n" * 30 + "## The chip"),
+}
+
 # A demo: a slider and its value, and the theme the wiki tells it (#theme=… on load, a message on a change).
 DEMO = '''<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="demo-height" content="120">
@@ -223,6 +264,11 @@ def png_bytes(width: int = 64, height: int = 32) -> bytes:
     rows = b"".join(b"\x00" + b"\x90" * width for _ in range(height))
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def tall_demo(height: int) -> str:
+    """The demo declaring another height."""
+    return DEMO.replace('content="120"', f'content="{height}"')
 
 
 def write_data(root: Path, overrides: dict | None = None) -> Path:
