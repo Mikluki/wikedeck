@@ -284,7 +284,9 @@ class Slides:
 
 # A term card: a display equation `$$…$$` on lines of its own whose terms are wrapped `\term{key}{…}`, then, directly
 # under it (at most one blank line between), a legend: a list whose every item opens with `{key}` or `{key: TeX}`
-# and goes on with the term's meaning. The viewer draws the two as one card, each term and its legend row in one
+# and goes on with the term's meaning, or is a plain row: `$TeX$`, a space, and the symbol's meaning, in ink. An
+# equation with no `\term` and a list of plain rows alone under it is a card too, the full key to its equation; a list
+# under it that only begins with plain rows is an ordinary list. The viewer draws the two as one card, each term and its legend row in one
 # colour of the palette (tokens.css --term-1 … --term-6): the slot a legend row pins (`{key@3}`), else the lowest free
 # slot by order of first appearance in the equation, then by the legend's order for a key with a symbol of its own. After a card, inline math on the same slide (or in the same
 # reference part) may colour a term again with `\term{key}{…}`, one of that card's keys.
@@ -293,15 +295,16 @@ TERM_HEAD = re.compile(r"\\term\{([A-Za-z][A-Za-z0-9_-]*)\}\{")
 TERM_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 TERM_COLOURS = 6
 DISPLAY_OPEN = re.compile(r"^ {0,3}\$\$")
-LEGEND_ITEM = re.compile(r"^ {0,3}[-*+][ \t]+(\{.*)$")
+PLAIN_ROW = re.compile(r"(" + INLINE_MATH.pattern + r")[ \t]+\S", re.S)
+LEGEND_ITEM = re.compile(r"^ {0,3}[-*+][ \t]+(\{.*|" + INLINE_MATH.pattern + r"[ \t]+\S.*)$")
 LIST_ITEM_START = re.compile(r"^ {0,3}[-*+][ \t]+")
 # A legend item's head, `{key}` or `{key: TeX}` with braces nested up to three deep, for the notation check to read past.
 LEGEND_HEAD = re.compile(r"^ {0,3}[-*+][ \t]+\{(?:[^{}\n]|\{(?:[^{}\n]|\{[^{}\n]*\})*\})*\}", re.M)
 
 
 class TermCards:
-    """The term cards of a page body, checked: every `\\term` in a card's equation has a legend row, every legend row a
-    term or a symbol of its own, at most TERM_COLOURS keys a card, and any other `\\term` follows a card on its slide."""
+    """The term cards of a page body, checked: every `\\term` in a card's equation has a legend row, every keyed legend
+    row a term or a symbol of its own, at most TERM_COLOURS keys a card, and any other `\\term` follows a card on its slide."""
 
     @staticmethod
     def braced(text: str, start: int) -> int:
@@ -381,8 +384,12 @@ class TermCards:
                     after += 1
                     while after < len(lines) and lines[after][:1] in (" ", "\t") and lines[after].strip() and not LIST_ITEM_START.match(lines[after]):
                         after += 1
-                if legend and after < len(lines) and LIST_ITEM_START.match(lines[after]):
-                    errors.add(f"{where}:{after + first_line}", "every item of a legend opens with {key} or {key: TeX}")
+                list_goes_on = after < len(lines) and LIST_ITEM_START.match(lines[after])
+                if legend and not TERM.search(tex) and all(item.startswith("$") for _, item in legend) and list_goes_on:
+                    legend = []  # a list that only begins with plain rows: no card, an ordinary list
+                elif legend and list_goes_on:
+                    errors.add(f"{where}:{after + first_line}", "every item of a legend opens with {key}, {key: TeX} or $TeX$ "
+                                                                "and its meaning")
                 if legend or TERM.search(tex):
                     card_keys = TermCards.card(tex, legend, f"{where}:{start + first_line}", where, first_line, errors)
                     index = after
@@ -399,7 +406,11 @@ class TermCards:
     def card(tex: str, legend: list, at: str, where: str, first_line: int, errors: Errors) -> set[str]:
         keys = TermCards.term_keys(tex, at, errors)
         rows, pins = {}, {}
+        plain_symbols = []  # (where, a plain row's TeX)
         for line_index, item in legend:
+            if plain := PLAIN_ROW.match(item):
+                plain_symbols.append((f"{where}:{line_index + first_line}", plain.group(1)))
+                continue
             row = TermCards.legend_row(item, f"{where}:{line_index + first_line}", errors)
             if row is None:
                 continue
@@ -424,6 +435,8 @@ class TermCards:
         colours = list(dict.fromkeys(keys + list(rows)))
         if len(colours) > TERM_COLOURS:
             errors.add(at, f"a card colours {len(colours)} terms ({listed(colours)}); the palette has {TERM_COLOURS}")
+        for plain_at, symbol in plain_symbols:
+            TermCards.reuses(symbol, set(colours), plain_at, errors)
         return set(colours)
 
     @staticmethod

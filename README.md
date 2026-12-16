@@ -260,7 +260,7 @@ The page as it is read: everything the slides leave out.
 
 An equation broken down term by term, each term and its meaning in one colour. Wrap each term of a
 display equation as `\term{key}{TeX}`, the key a word of your choice; directly under the equation (one
-blank line at most), a list whose every item opens with `{key}` gives that term's meaning:
+blank line at most), a list whose items open with `{key}` gives each term's meaning:
 
 ```
 $$-\nabla\cdot(\term{lateral}{K\nabla T})+\term{sink}{\mathcal Y_{\rm sub}T}=\term{source}{p-\langle p\rangle}$$
@@ -280,18 +280,27 @@ themes' backgrounds) in order of first appearance in the equation, then legend-o
 order. To keep one quantity in one colour across a figure, its card and the slides around it, pin
 its slot in the legend, `- {weight@3} …` or `- {weight@3: TeX} …`; the other keys take the lowest
 free slots. A slot outside 1 to 6, or one slot pinned twice on a card, fails the build. After a card, inline math on the same slide (or in the same reference part) may colour a term
-again with one of its keys, as the last line above does. A card reads in reading mode, on a slide (its
+again with one of its keys, as the last line above does.
+
+A card is the full key to its equation, so the viewer looks in one place. A symbol that is not a term
+is defined in the legend too, by a plain row: the symbol as inline math, then its meaning,
+`- $\langle p\rangle$ the power's unit-cell mean`. It sits in the same two columns as the coloured
+rows, in the author's order among them, its symbol in ink (or red, if it is the unknown); it may be a
+symbol the equation does not hold. Plain rows alone under an equation with no `\term` make a card
+too; a list there that only begins with them stays an ordinary list.
+
+A card reads in reading mode, on a slide (its
 legend steps down in size with the slide's tables until the slide fits), in the bundle and on paper.
 
 The build fails on a legend row with no `\term{key}` above it and no TeX of its own, a `\term` with
-no legend row, a `\term` in a display equation with no legend, more than six keys on a card, a legend
-item with no `{key}`, and a `\term` anywhere else.
+no legend row, a `\term` in a display equation with no legend, more than six keys on a card, an item
+of a card's legend that is neither a `{key}` row nor a plain row, and a `\term` anywhere else.
 
 ### The unknown
 
 `\unknown{TeX}` draws the quantity a slide solves for in red: the temperature in the heat equation,
 the absorbed power on an absorption slide; the author picks it, slide by slide. It is a cue for the
-presenter, the same across the deck, and the slide never explains it: no legend row, no line saying
+presenter, the same across the deck, and the slide never explains it: no row or line saying
 what the red means. It works wherever the viewer sets math (inline, display, a term card's equation and
 legend, a deck block's `carries` and `shows`), and inside a term:
 `\term{lateral}{-\nabla\cdot(K\nabla \unknown{T})}` draws the term in its colour and only $T$ red, in the

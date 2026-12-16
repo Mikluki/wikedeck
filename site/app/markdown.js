@@ -1,4 +1,4 @@
-// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` typeset by KaTeX (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short), a display equation with `\term{key}{…}` and a `{key}` legend under it a term card, each term and its legend row in one colour, and `\unknown{…}` anywhere in math the quantity a slide solves for, in the one red.
+// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` typeset by KaTeX (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short), a display equation with `\term{key}{…}` and a `{key}` legend under it a term card, each term and its legend row in one colour (a legend row may be plain, `$TeX$ meaning`, in ink; plain rows alone under an equation make a card too), and `\unknown{…}` anywhere in math the quantity a slide solves for, in the one red.
 // ABOUTME: Entry points: VIEWER.markdown.render(text, page) for a page body, .inline(text, page) for a one-line field with links, .mathHtml(text) for a plain field (escaped text, its `$…$` as math).
 (function () {
   'use strict';
@@ -62,7 +62,8 @@
 
   // ==== term cards ====
 
-  // A term card (README, Writing slides): `\term{key}{TeX}` in a display equation, a legend of `{key}` rows under it.
+  // A term card (README, Writing slides): `\term{key}{TeX}` in a display equation, a legend of `{key}` rows under it,
+  // among them plain rows, `$TeX$ meaning`, which take no colour.
   // Each key gets a colour of the palette, tokens.css --term-1 … --term-6: a key pinned in the legend (`{key@3}`) its
   // slot, the others the lowest free slots by order of first appearance in the equation, then the legend's order. A
   // term is drawn as KaTeX's `\htmlClass{term term-<n>}{TeX}`, which page.css colours from the token. KaTeX lets
@@ -108,9 +109,11 @@
     return null;
   }
 
-  // A legend item, `{key} meaning`, `{key: TeX} meaning`, either with `@<slot>` after the key (its lines joined), as
-  // { key, slot, symbol, meaning }; slot null when unpinned.
+  // A legend item, `{key} meaning`, `{key: TeX} meaning`, either with `@<slot>` after the key, or a plain row,
+  // `$TeX$ meaning` (its lines joined), as { key, slot, symbol, meaning }; slot null when unpinned, key null when plain.
   function legendRow(item) {
+    const plain = PLAIN_ROW.exec(item);
+    if (plain) return { key: null, slot: null, symbol: plain[1].slice(1, -1), meaning: item.slice(plain[1].length).trim() };
     const end = braced(item, 0);
     if (end < 0) return null;
     const head = item.slice(1, end - 1);
@@ -141,17 +144,24 @@
   };
 
   const CARD_EQUATION = /^ {0,3}\$\$([\s\S]+?)\$\$[^\S\n]*(?:\n|$)/;
-  const LEGEND_ITEM = /^ {0,3}[-*+][ \t]+(\{[^\n]*)(?:\n|$)/;
+  // A plain row: inline math, then its meaning after a space.
+  const PLAIN_ROW = new RegExp('^(' + model.INLINE_MATH.source + ')(?=[ \\t]+\\S)');
+  const LEGEND_ITEM = new RegExp('^ {0,3}[-*+][ \\t]+(\\{[^\\n]*|' + model.INLINE_MATH.source + '[ \\t]+\\S[^\\n]*)(?:\\n|$)');
+  const LIST_ITEM_START = /^ {0,3}[-*+][ \t]+/;
   const LEGEND_CONTINUATION = /^[ \t]+(?![-*+][ \t])(\S[^\n]*)(?:\n|$)/;
 
   // The card: the equation, each term in its colour, over a two-column legend: the term's TeX (its own symbol,
-  // if the row names one) in the same colour, and its meaning.
+  // if the row names one) in the same colour, and its meaning; a plain row's symbol in ink, in the author's order.
   function cardHtml(token) {
     const pinned = Object.fromEntries(token.rows.filter((row) => row.slot).map((row) => [row.key, row.slot]));
-    const colours = termSlots(termKeys(token.tex).concat(token.rows.map((row) => row.key)), pinned);
+    const colours = termSlots(termKeys(token.tex).concat(token.rows.filter((row) => row.key).map((row) => row.key)), pinned);
     cardColours = colours;
     const equation = renderMath({ raw: '$$' + token.tex + '$$', tex: token.tex, displayMode: true });
     const legend = token.rows.map((row) => {
+      if (!row.key) {
+        const plainHtml = renderMath({ raw: '$' + row.symbol + '$', tex: row.symbol, displayMode: false });
+        return '<dt class="term-card-plain">' + plainHtml + '</dt><dd>' + this.parser.parseInline(row.meaningTokens) + '</dd>';
+      }
       const symbol = row.symbol || termTex(token.tex, row.key) || '';
       const symbolHtml = renderMath({ raw: '$' + symbol + '$', tex: '\\htmlClass{term term-' + colours[row.key] + '}{' + colourTerms(symbol, colours) + '}', displayMode: false });
       return '<dt data-term="' + escapeHtml(row.key) + '">' + symbolHtml + '</dt><dd>' + this.parser.parseInline(row.meaningTokens) + '</dd>';
@@ -263,7 +273,7 @@
     },
     {
       // A term card: a display equation, then (at most one blank line between) a legend whose items open with
-      // {key}, each item's indented lines its own. After mathBlock in this list: marked tries the extensions last
+      // {key} or are plain rows, `$TeX$ meaning`, each item's indented lines its own. After mathBlock in this list: marked tries the extensions last
       // registered first, so a card is tried before mathBlock takes its equation alone.
       name: 'termCard',
       level: 'block',
@@ -286,6 +296,8 @@
           if (row) rows.push(row);
         }
         if (!rows.length) return;
+        // plain rows alone under an equation with no \term make a card only when they are the whole list
+        if (!termKeys(equation[1]).length && rows.every((row) => !row.key) && LIST_ITEM_START.test(source.slice(consumed))) return;
         rows.forEach((row) => (row.meaningTokens = this.lexer.inline(row.meaning)));
         return { type: 'termCard', raw: source.slice(0, consumed), tex: equation[1].trim(), rows: rows };
       },

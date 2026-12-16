@@ -233,7 +233,8 @@ TABLE_SLIDES = ("+++\ntitle = \"Table slides\"\ntagline = \"Tables on slides.\"\
 
 # A term card on a slide, a closing line reusing one of its colours; a second slide whose card of six long rows must
 # step its legend down to fit; a card pinning one key's colour; a card whose terms and legend rows hold the unknown,
-# and a line with it inline; a reference part. The example of the syntax.
+# and a line with it inline; a card mixing plain rows with a keyed one; an equation with no term whose plain rows make
+# a card, over one whose list only begins with a plain row and stays a list; a reference part. The example of the syntax.
 TERM_CARD = r"""+++
 title = "Term card"
 tagline = "One equation broken down term by term."
@@ -281,6 +282,31 @@ $$-\nabla\cdot(\term{lateral}{K\nabla \unknown{T}})+\term{sink}{\mathcal Y_{\rm 
 - {source} the absorbed power
 
 On an absorption slide the unknown is the power, $\unknown{p}$.
+
+---
+
+## Plain rows
+
+$$-\nabla\cdot(\term{lateral}{K\nabla \unknown{T}})=p-\langle p\rangle$$
+
+- $\unknown{T}$ the temperature of the sheet
+- {lateral} heat carried sideways along the sheet
+- $p$ the power the light leaves per unit area
+- $\langle p\rangle$ its unit-cell mean
+
+---
+
+## An equation and its key
+
+$$E=mc^2$$
+
+- $E$ the rest energy
+- $m$ the mass
+
+$$F=ma$$
+
+- $F$ the force, in an ordinary list
+- an item with no symbol
 
 --- reference
 

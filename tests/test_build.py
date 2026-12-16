@@ -307,6 +307,23 @@ class TermCards(_Fixture):
         _, errors = self.build(self.card_page(unknown))
         self.assertEqual(list(errors), [])
 
+    def test_plain_rows_need_no_key_and_may_define_a_symbol_the_equation_lacks(self):
+        plain = CARD.replace("- {source} the absorbed power", "- $p$ the absorbed power\n- {source} the absorbed power\n- $\\langle p\\rangle$ its mean")
+        _, errors = self.build(self.card_page(plain))
+        self.assertEqual(list(errors), [])
+        # an equation with no term: plain rows alone are its key; a list that only begins with one is an ordinary list
+        _, errors = self.build(self.card_page("$$E=mc^2$$\n\n- $E$ the rest energy\n- $m$ the mass\n"))
+        self.assertEqual(list(errors), [])
+        _, errors = self.build(self.card_page("$$E=mc^2$$\n\n- $E$ is the rest energy\n- per unit mass, nothing\n"))
+        self.assertEqual(list(errors), [])
+        # with terms, every item of the list is a row
+        self.assertFails(self.card_page(CARD.replace("- {source} the absorbed power", "- {source} the absorbed power\n- $p$ the power\n- the last, with no symbol")),
+                         "every item of a legend opens with {key}, {key: TeX} or $TeX$")
+        # plain rows do not stand in for a term's row, and colour only a key of their card
+        self.assertFails(self.card_page(CARD.replace("- {source} the absorbed power", "- $p$ the absorbed power")), "\\term{source} has no legend row")
+        self.assertFails(self.card_page(CARD.replace("- {source} the absorbed power", "- {source} the absorbed power\n- $\\term{depth}{d}$ how deep")),
+                         "\\term{depth} outside a card")
+
     def test_card_errors(self):
         self.assertFails(self.card_page(CARD.replace("- {source} the absorbed power", "- {source} the absorbed power\n- {depth} how deep")),
                          "open-question.md:11", "legend row {depth}: no \\term{depth}{…} in the equation above and no symbol of its own")

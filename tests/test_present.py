@@ -385,6 +385,50 @@ class Present(BrowserCase):
             self.page.keyboard.press("t")
             self.assertNotEqual(self.page.evaluate("document.documentElement.dataset.theme"), theme)
 
+    def legend_rows(self, scope):
+        """Each legend row of the cards within `scope`: its key (None for a plain row), the colour of each glyph of its
+        symbol outside and inside the unknown, its meaning's colour, the right edge of its symbol and the left of its
+        meaning; and the number of items of each list left on the slide outside any card."""
+        return self.page.evaluate("""(scope) => {
+            const colours = (elements) => Array.from(new Set(elements.map((element) => getComputedStyle(element).color)));
+            const glyphs = (row) => Array.from(row.querySelectorAll('.katex-html span')).filter((span) => !span.children.length && span.textContent.trim());
+            return { cards: Array.from(document.querySelectorAll(scope + ' .term-card')).map((card) => Array.from(card.querySelectorAll('.term-card-legend dt')).map((symbol) => {
+                         const meaning = symbol.nextElementSibling;
+                         return { key: symbol.dataset.term || null, plain: symbol.classList.contains('term-card-plain'),
+                                  ink: colours(glyphs(symbol).filter((glyph) => !glyph.closest('.unknown'))),
+                                  red: colours(glyphs(symbol).filter((glyph) => glyph.closest('.unknown'))),
+                                  meaning: getComputedStyle(meaning).color,
+                                  right: Math.round(symbol.querySelector('.katex').getBoundingClientRect().right),
+                                  left: Math.round(meaning.getBoundingClientRect().left) }; })),
+                     lists: Array.from(document.querySelectorAll(scope + ' > ul')).map((list) => list.children.length),
+                     errors: document.querySelectorAll(scope + ' .math-error').length };
+        }""", scope)
+
+    def test_a_plain_row_sits_in_the_legends_grid_in_ink_in_the_authors_order(self):
+        self.present("p=term-card&s=5")
+        found = self.legend_rows("#present .slide-body")
+        ink, ink_2, red, teal = self.colour_of("ink"), self.colour_of("ink-2"), self.colour_of("unknown"), self.colour_of("term-1")
+        [rows] = found["cards"]
+        self.assertEqual([(row["key"], row["plain"]) for row in rows], [(None, True), ("lateral", False), (None, True), (None, True)])
+        self.assertEqual([(row["ink"], row["red"]) for row in rows], [([], [red]), ([teal], [red]), ([ink], []), ([ink], [])])
+        self.assertEqual({row["meaning"] for row in rows}, {ink_2})
+        self.assertEqual(len({row["right"] for row in rows}), 1, rows)  # one symbol column, right-aligned
+        self.assertEqual(len({row["left"] for row in rows}), 1, rows)   # one meaning column
+        self.assertEqual(found["errors"], 0)
+        layout = self.page.evaluate("""(() => { const body = document.querySelector('#present .slide-body').getBoundingClientRect();
+            const heading = document.querySelector('#present .slide-body h2').getBoundingClientRect();
+            const card = document.querySelector('#present .term-card').getBoundingClientRect();
+            return { above: card.top - heading.bottom, below: body.bottom - card.bottom }; })()""")
+        self.assertAlmostEqual(layout["above"], layout["below"], delta=40)  # a card ending the slide is centred too
+
+    def test_plain_rows_alone_make_an_equation_with_no_term_a_card_and_a_list_that_only_begins_with_one_stays_a_list(self):
+        self.present("p=term-card&s=6")
+        found = self.legend_rows("#present .slide-body")
+        ink = self.colour_of("ink")
+        self.assertEqual([[(row["key"], row["ink"]) for row in rows] for rows in found["cards"]], [[(None, [ink]), (None, [ink])]])
+        self.assertEqual(found["lists"], [2])
+        self.assertEqual(found["errors"], 0)
+
     def test_a_crowded_card_on_a_slide_steps_its_legend_down_until_the_slide_fits(self):
         self.present("p=term-card&s=2")
         layout = self.slide_layout()
