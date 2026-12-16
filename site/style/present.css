@@ -63,8 +63,12 @@
 .slide-body > :first-child { margin-top: 0; }
 .slide-body > :last-child { margin-bottom: 0; }
 .slide-body h2, .slide-title { font-size: 1.55em; line-height: 1.2; margin: 0 0 0.45em; padding: 0; border: 0; font-weight: 720; }
-.slide-body h3 { font-size: 1.2em; margin: 0.6em 0 0.3em; }
 .slide-body p { margin: 0.35em 0; }
+/* A table on a slide is set smaller than the lines under it, and the heading that states its units reads as its caption. */
+.slide-body table { font-size: 0.62em; margin: 0.3em 0 0.5em; }
+.slide-body h3 { font-size: 0.62em; font-weight: 500; color: var(--ink-2); margin: 0.2em 0 0.3em; }
+.slide-body ul { margin: 0.4em 0 0; padding-left: 1.1em; }
+.slide-body li { margin: 0.3em 0; }
 /* A figure or demo takes the room the text leaves, never less than a third of the canvas (less is
    reported as overflow by the fit check), centred in it. */
 .slide-body > p:has(> :is(img.figure, .demo-holder)) {
