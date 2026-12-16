@@ -1,5 +1,5 @@
-// ABOUTME: The talk's map (graph.json `deck`, from data/deck.toml): its tree of blocks with their parents and groups; the talk's path, the tree depth first (a block with a diagram shows it, then its page's slides, or its reference part while it has none, then each of its blocks); and a diagram, drawn from one block's blocks as SVG: rows left to right stacked top to bottom, what each block carries on its outgoing arrow, colour by group, a legend line.
-// ABOUTME: Entry point: WIKI.deck.build() once after the model; .root (null with no deck), .path (stops { page, slide }: `page` a block's id, its page or, for a block with no page, its label's slug), .nodeOf(id), .stopIndex(stop), .lastStopIndex(node), .ancestors(node), .blocksAbove(node), .diagramTitle(node), .holds(node, stop), .firstStop(node), .groupColour(key), .diagram(node, options).
+// ABOUTME: The talk's map (graph.json `deck`, from data/deck.toml): its tree of blocks with their parents and groups; the talk's path, the tree depth first (a block with a diagram shows it, then its page's slides, or its reference part while it has none, then each of its blocks); and a diagram, drawn from one block's blocks as SVG: rows left to right stacked top to bottom, what each block carries on its outgoing arrow, colour by group, a legend line of the groups; a block with neither page nor blocks a placeholder, drawn dashed and never walked.
+// ABOUTME: Entry point: WIKI.deck.build() once after the model; .root (null with no deck), .path (stops { page, slide }: `page` a block's id, its page or, for a block with no page, its label's slug), .nodeOf(id), .stopIndex(stop), .lastStopIndex(node), .ancestors(node), .blocksAbove(node), .diagramTitle(node), .holds(node, stop), .isPlaceholder(node), .firstStop(node), .groupColour(key), .diagram(node, options).
 (function () {
   'use strict';
   const WIKI = window.WIKI;
@@ -29,7 +29,7 @@
     const page = model.page(node.page);
     const stops = node.diagram ? [{ page: node.id, slide: 'diagram' }] : [];
     (page ? page.slides : []).forEach((unused, index) => stops.push({ page: node.id, slide: index + 1 }));
-    if (stops.length || (!node.page && node.blocks.length)) return stops;
+    if (stops.length || !node.page) return stops; // no page: walked straight into its blocks, or a placeholder
     return [{ page: node.id, slide: 'reference' }];
   }
 
@@ -52,6 +52,8 @@
     });
     return index;
   };
+  // A placeholder: a block with neither page nor blocks, drawn but neither walked nor clicked.
+  deck.isPlaceholder = (node) => !node.page && !node.blocks.length;
   deck.firstStop = (node) => deck.path.find((stop) => deck.holds(node, stop)) || null;
   // A group's colour: the term palette (tokens.css) in the order [groups] declares them; null for no group.
   deck.groupColour = function (groupKey) {
@@ -81,9 +83,10 @@
   // blocks with one caption: the caption over the row, the rows top to bottom, a quiet elbow from the end of each to
   // the start of the next); a `returns` block under the row, an arrow down from the last block into it and one from it
   // up into the first. What a block carries is written over its outgoing arrow at the size of the labels, and the
-  // arrow grows to hold it. A block's group gives its colour; a block with a diagram of its own has a second card
-  // behind it. A legend line under it all names the groups the diagram shows when there are two or more, and the
-  // stacked card when there is one.
+  // arrow grows to hold it. A block's group gives its colour; every block is one plain box (where a click or the walk
+  // leads is the presenter's business, not the audience's). A legend line under it all names the groups the diagram
+  // shows when there are two or more. A placeholder, a block with neither page nor blocks, is drawn in its group's
+  // colour with a dashed frame and a faint label: a station of the loop not built yet, neither clicked nor walked.
   //
   // A block that `shows` an equation is drawn instead as one wide box across the top, holding the equation, its
   // terms coloured as on a term card. The other blocks then answer it: a block naming a `term` takes that term's
@@ -100,7 +103,6 @@
   const CAPTION_HEIGHT = 42;
   const ROW_GAP = 40;
   const RETURN_DROP = 110;
-  const STACK_OFFSET = 10;
   const CARRIES_PAD = 28;
   const LEGEND_GAP = 58;
   const MEASURE_SIZE = 100;
@@ -184,15 +186,17 @@
 
     function blockGroup(block, blockLeft, top, boxWidth, boxHeight, inside) {
       const page = model.page(block.page);
+      const placeholder = deck.isPlaceholder(block);
       const classes = ['deck-block'];
-      if (block.diagram) classes.push('has-diagram');
+      if (placeholder) classes.push('placeholder');
       if (block.shows) classes.push('shows');
       if (!page && block.page) classes.push('missing');
       if (settings.lit === block.id) classes.push('lit');
       else if (settings.dimmed && settings.dimmed(block)) classes.push('dimmed');
-      const pick = () => settings.onPick && settings.onPick(block);
+      const clickable = settings.onPick && !placeholder;
+      const pick = () => clickable && settings.onPick(block);
       blockGroups.push(svg('g', {
-        class: classes.join(' '), tabindex: settings.onPick ? '0' : null, role: settings.onPick ? 'button' : null,
+        class: classes.join(' '), tabindex: clickable ? '0' : null, role: clickable ? 'button' : null,
         'aria-label': block.label, 'data-block': block.id, style: { '--group': block.shows ? 'var(--ink-2)' : colourOf(block) },
         onclick: pick,
         onkeydown: (event) => {
@@ -201,10 +205,9 @@
           pick();
         }
       }, [
-        block.diagram ? svg('rect', { class: 'deck-block-behind', x: blockLeft + STACK_OFFSET, y: top + STACK_OFFSET, width: boxWidth, height: boxHeight, rx: 16 }) : null,
         svg('rect', { class: 'deck-block-box', x: blockLeft, y: top, width: boxWidth, height: boxHeight, rx: 16 }),
         inside,
-        svg('title', { text: page ? model.plainText(page.title) : block.page ? 'No page ' + block.page : block.diagram ? deck.diagramTitle(block) : block.label })
+        svg('title', { text: page ? model.plainText(page.title) : block.page ? 'No page ' + block.page : placeholder ? block.label + ': not built yet' : block.diagram ? deck.diagramTitle(block) : block.label })
       ]));
     }
 
@@ -270,7 +273,7 @@
       const returnMiddle = returnTop + blockHeight / 2;
       const firstCentre = row.lefts[0] + blockWidth / 2;
       const lastCentre = row.lefts[row.lefts.length - 1] + blockWidth / 2;
-      parts.push(arrow('M' + lastCentre + ',' + (row.bottom + STACK_OFFSET + 8) + ' V' + returnMiddle + ' H' + (returnLeft + blockWidth + 14)));
+      parts.push(arrow('M' + lastCentre + ',' + (row.bottom + 8) + ' V' + returnMiddle + ' H' + (returnLeft + blockWidth + 14)));
       parts.push(arrow('M' + (returnLeft - 8) + ',' + returnMiddle + ' H' + firstCentre + ' V' + (row.bottom + 14)));
       if (lastBlock.carries) {
         parts.push(foreign(lastCentre + 14, (row.bottom + returnMiddle) / 2 - carriesHeight / 2, carriesWidth(lastBlock) + 8, carriesHeight, 'deck-carries deck-carries-beside', carriesHtml(lastBlock), fontSize));
@@ -279,13 +282,11 @@
       labelledBlock(returning, returnLeft, returnTop);
       bottom = returnTop + blockHeight;
     }
-    bottom += STACK_OFFSET;
 
     // The legend: the groups this diagram shows, in their declared order, when it shows two or more (an equation's
-    // diagram is coloured by its terms, so none), then the stacked card if it has one.
+    // diagram is coloured by its terms, so none).
     const shownGroups = equation ? [] : deck.groups.filter((group) => node.blocks.some((block) => block.group === group.key));
-    const stacked = node.blocks.some((block) => block.diagram);
-    if (shownGroups.length > 1 || stacked) {
+    if (shownGroups.length > 1) {
       const baseline = bottom + LEGEND_GAP;
       let x = left;
       const entry = (swatch, name) => {
@@ -295,11 +296,6 @@
       };
       shownGroups.forEach((group) => entry((swatchX, swatchBaseline) => svg('rect', { class: 'deck-legend-swatch', x: swatchX, y: swatchBaseline - 19, width: 28, height: 22, rx: 5,
         style: { '--group': deck.groupColour(group.key) } }), group.name));
-      if (stacked) {
-        entry((swatchX, swatchBaseline) => svg('g', { class: 'deck-legend-stack' }, [
-          svg('rect', { x: swatchX + 5, y: swatchBaseline - 14, width: 24, height: 18, rx: 4 }),
-          svg('rect', { x: swatchX, y: swatchBaseline - 19, width: 24, height: 18, rx: 4 })]), 'opens a diagram');
-      }
       bottom = baseline + 16;
     }
     parts.push(...blockGroups);

@@ -185,7 +185,7 @@
           onclick: () => go(ancestor.diagram ? { page: ancestor.id, slide: 'diagram' } : firstStopOf(ancestor)) }));
         items.push(el('span', { class: 'strip-separator', 'aria-hidden': 'true', text: '›' }));
       });
-      items.push(el('ol', { class: 'strip-blocks' }, enclosing.blocks.map((block) => {
+      items.push(el('ol', { class: 'strip-blocks' }, enclosing.blocks.filter((block) => !deck.isPlaceholder(block)).map((block) => {
         const blockPage = model.page(block.page);
         const classes = ['strip-block'];
         if (block === node) classes.push('lit');

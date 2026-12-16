@@ -123,6 +123,7 @@
     // A click opens the block's page; a block with no page shows its diagram, the band below; with neither, the
     // page of its first block.
     const onPick = (block) => {
+      if (WIKI.deck.isPlaceholder(block)) return;
       const band = block.page ? null : article.querySelector('.deck-band[data-block="' + CSS.escape(block.id) + '"]');
       if (band) band.scrollIntoView({ block: 'start', behavior: 'smooth' });
       else {

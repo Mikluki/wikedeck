@@ -197,8 +197,10 @@ class Deck(_Fixture):
         self.assertFalse(any("'The sweep'" in note for note in errors.notes))  # no page, so no note about its slides
         self.assertFails({"deck.toml": DECK.replace('label = "Sweep"\npage = "gibbs-sweep"', 'label = "Gibbs sweep"')},
                          "block 'Gibbs sweep': a block with no page is named by its label's slug, 'gibbs-sweep', which is a page's id")
-        self.assertFails({"deck.toml": DECK.replace('label = "Array"\npage = "p-bit-array"', 'label = "Array"')},
-                         "block 'Array': needs page = \"<page id>\", or blocks of its own")
+        graph, errors = self.build({"deck.toml": DECK.replace('label = "Array"\npage = "p-bit-array"', 'label = "Array"')})
+        self.assertEqual(list(errors), [])  # neither page nor blocks: a placeholder, named by its label too
+        self.assertEqual({key: graph["deck"]["blocks"][0][key] for key in ("id", "page", "blocks", "carries")},
+                         {"id": "array", "page": None, "blocks": [], "carries": "s_i"})
 
     def test_a_block_with_blocks_and_no_diagram_is_a_plain_box_and_rows_are_captions(self):
         graph, errors = self.build({"deck.toml": DECK.replace('diagram = "Inside the sweep"\n', '').replace(

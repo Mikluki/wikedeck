@@ -8,11 +8,15 @@
 /* A block's colour is its group's (--group, deck.js: a --term-<n> token), neutral ink without one. */
 .deck-block { cursor: pointer; outline: none; }
 .deck-block-box { fill: var(--surface); stroke: var(--group); stroke-width: 3; }
-.deck-block-behind { fill: var(--surface-2); stroke: var(--group); stroke-width: 2; }
 .deck-block-label { fill: var(--ink); font-weight: 650; }
 .deck-block:hover .deck-block-box, .deck-block:focus-visible .deck-block-box { fill: var(--surface-2); }
 .deck-block:focus-visible .deck-block-box { stroke-width: 5; }
 .deck-block.missing .deck-block-box { stroke-dasharray: 10 8; }
+/* A placeholder: a station of the loop not built yet, in its group's colour, dashed, its label faint, not a button. */
+.deck-block.placeholder { cursor: default; }
+.deck-block.placeholder .deck-block-box { stroke-dasharray: 12 9; fill: transparent; }
+.deck-block.placeholder:hover .deck-block-box { fill: transparent; }
+.deck-block.placeholder .deck-block-label { opacity: 0.55; }
 /* The block the forward key enters, in its own colour; one already visited drawn faint. */
 .deck-block.lit .deck-block-box { stroke-width: 6; fill: color-mix(in srgb, var(--group) 18%, var(--surface)); }
 .deck-block.dimmed { opacity: 0.4; }
@@ -29,7 +33,6 @@
 .deck-row-caption { font-size: 22px; line-height: 34px; font-weight: 700; letter-spacing: 0.03em; color: var(--ink-3); white-space: nowrap; }
 .deck-legend-name { fill: var(--ink-2); font-size: 22px; }
 .deck-legend-swatch { fill: color-mix(in srgb, var(--group) 18%, var(--surface)); stroke: var(--group); stroke-width: 2.5; }
-.deck-legend-stack rect { fill: var(--surface); stroke: var(--ink-3); stroke-width: 2; }
 /* deck.js measures a label, a quantity or a legend name in these, out of sight. */
 .deck-measure { position: absolute; left: -10000px; top: 0; visibility: hidden; white-space: nowrap; font-family: var(--font); }
 .deck-measure-label { font-size: 100px; font-weight: 650; }

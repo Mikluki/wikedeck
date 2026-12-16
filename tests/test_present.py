@@ -1,4 +1,4 @@
-# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block, colours and a legend by group, quantities on the arrows, rows, a parent with no diagram, an equation its blocks answer), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
+# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block, colours and a legend by group, quantities on the arrows, rows, a parent with no diagram, an equation its blocks answer, placeholders), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
 # ABOUTME: Entry point: `just test-all` (with the rest of the browser suite); under plain `just test` it skips.
 import unittest
 from pathlib import Path
@@ -63,7 +63,7 @@ class Present(BrowserCase):
         self.assertAlmostEqual(canvas[1], (900 - canvas[3]) / 2, delta=1)  # letterboxed: centred, bands above and below
         self.assertEqual(self.diagram_blocks(), [["Array", "lit"], ["Sweep", ""], ["Question", ""]])
         self.assertEqual(self.page.text_content("#present .deck-title"), "FIXTURE CHAIN")
-        self.assertEqual(self.page.locator("#present .deck-block.has-diagram").get_attribute("aria-label"), "Sweep")
+        self.assertEqual(self.page.locator("#present .deck-block-behind").count(), 0)  # every block one plain box
         self.assertEqual(self.page.locator("#present .deck-arrow").count(), 3)  # one between the two, two around the loop
 
     def test_the_present_button_and_the_page_control(self):
@@ -154,9 +154,9 @@ class Present(BrowserCase):
                                      " [block.getAttribute('aria-label'), getComputedStyle(block.querySelector('.deck-block-box')).stroke]))")
         self.assertEqual(strokes, {"Array": self.colour_of("term-1"), "Sweep": self.colour_of("term-2"), "Question": self.colour_of("ink-2")})
         legend = self.page.locator("#present .deck-legend-name").all_text_contents()
-        self.assertEqual(legend, ["Bits", "Timing", "opens a diagram"])  # declared order, then the stacked card (Sweep's)
+        self.assertEqual(legend, ["Bits", "Timing"])  # the groups, in declared order; nothing about navigation
         self.present("p=gibbs-sweep&s=diagram")
-        self.assertEqual(self.page.locator("#present .deck-legend-name").count(), 0)  # one group (Clock inherits it), nothing stacked
+        self.assertEqual(self.page.locator("#present .deck-legend-name").count(), 0)  # one group (Clock inherits it): no legend
         self.present("p=clock-tree&s=1")
         lit = self.page.evaluate("getComputedStyle(document.querySelector('#present .strip-block.lit')).borderBottomColor")
         self.assertEqual(lit, self.colour_of("term-2"))
@@ -467,14 +467,12 @@ class PresentRowsAndPlainParent(BrowserCase):
                                             " return copy.textContent.replace(/\u200b/g, ''); })"), ["First the bits", "The si asked"])
         self.assertEqual(self.page.locator("#present .deck-row-caption .katex").count(), 1)
         self.assertEqual(self.page.locator("#present .deck-elbow").count(), 1)
-        self.assertEqual(self.page.locator("#present .deck-block.has-diagram").count(), 0)  # Sweep draws none: a plain box
         boxes = self.page.evaluate("""Object.fromEntries(Array.from(document.querySelectorAll('#present .deck-block')).map((block) => {
             const box = block.querySelector('.deck-block-box').getBBox(); return [block.getAttribute('aria-label'), [box.x, box.y]]; }))""")
         self.assertEqual(boxes["Array"][1], boxes["Sweep"][1])          # one row, left to right
         self.assertLess(boxes["Array"][0], boxes["Sweep"][0])
         self.assertGreater(boxes["Question"][1], boxes["Array"][1])     # the next row under it
         self.assertEqual(boxes["Question"][0], boxes["Array"][0])       # starting where it starts
-        self.assertNotIn("opens a diagram", self.page.locator("#present .deck-legend-name").all_text_contents())
 
     def test_a_parent_with_no_diagram_is_walked_as_its_page_then_its_blocks(self):
         self.present(PATH[0])
@@ -539,6 +537,53 @@ class PresentEquationDiagram(BrowserCase):
         self.assertEqual(self.hash(), "#p=berkeley-ref&s=reference")
         self.present("p=clock-tree&s=1")
         self.assertEqual(self.strip()["blocks"], ["Rule~", "Clock*"])  # the strip keeps the label (Rule visited: dimmed)
+
+
+
+class PresentPlaceholders(BrowserCase):
+    """The fixture's deck with its first and returning blocks naming neither page nor blocks: placeholders, stations of
+    the loop not built yet."""
+
+    present, settled, press, hash, diagram_blocks, strip = (Present.present, Present.settled, Present.press, Present.hash,
+                                                            Present.diagram_blocks, Present.strip)
+
+    @classmethod
+    def data_root(cls, root: Path) -> Path:
+        deck = (PRESENT_OVERRIDES["deck.toml"].replace('label = "Array"\npage = "p-bit-array"\n', 'label = "Array"\n')
+                .replace('label = "Question"\npage = "open-question"\n', 'label = "Question"\n'))
+        return write_data(root, {**PRESENT_OVERRIDES, "deck.toml": deck, "demos/share.html": tall_demo(DEMO_HEIGHT)})
+
+    def test_a_placeholder_is_drawn_dashed_in_its_colour_carrying_its_quantity_and_is_no_button(self):
+        self.present(PATH[0])
+        drawn = self.page.evaluate("""Object.fromEntries(Array.from(document.querySelectorAll('#present .deck-block')).map((block) => [
+            block.getAttribute('aria-label'), { placeholder: block.classList.contains('placeholder'), role: block.getAttribute('role'),
+              dashed: getComputedStyle(block.querySelector('.deck-block-box')).strokeDasharray !== 'none' }]))""")
+        self.assertEqual(drawn, {"Array": {"placeholder": True, "role": None, "dashed": True},
+                                 "Sweep": {"placeholder": False, "role": "button", "dashed": False},
+                                 "Question": {"placeholder": True, "role": None, "dashed": True}})
+        self.assertEqual(self.page.locator("#present .deck-carries .katex").count(), 2)  # the placeholder's s_i still drawn
+        self.assertEqual(self.diagram_blocks(), [["Array", ""], ["Sweep", "lit"], ["Question", ""]])
+        self.page.click('#present .deck-block[aria-label="Array"]')
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.hash(), PATH[0])  # a click goes nowhere
+
+    def test_the_walk_and_the_strip_pass_placeholders_by(self):
+        self.present(PATH[0])
+        walked = [self.hash()]
+        for _ in range(3):
+            self.press("ArrowRight")
+            walked.append(self.hash())
+        self.assertEqual(walked, [PATH[0], "#p=gibbs-sweep&s=diagram", "#p=clock-tree&s=1", "#p=clock-tree&s=1"])  # the end
+        self.present("p=gibbs-sweep&s=diagram")
+        self.press("ArrowUp")
+        self.present("p=clock-tree&s=1")
+        self.press("Escape")
+        self.press("Escape")
+        self.assertEqual(self.hash(), PATH[0])
+        self.present("p=gibbs-sweep&s=diagram")
+        self.page.evaluate("WIKI.frame.go({ page: 'gibbs-sweep', slide: 'reference' })")
+        self.settled()
+        self.assertEqual(self.strip()["blocks"], ["Sweep*"])  # Array and Question, placeholders, are not in it
 
 
 if __name__ == "__main__":

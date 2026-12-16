@@ -834,7 +834,7 @@ def page_demos(page: dict, data_root: Path, linked_dir: Path | None, errors: Err
 # (TeX for what the block hands to the next, drawn on its outgoing arrow), `row` (a caption: consecutive blocks with
 # one caption form one row of their diagram), `blocks` of its own (drawn as their `diagram` when it names one;
 # without, the block is a plain box and its blocks are walked in order), or `returns` on the last block of a list.
-# A block with blocks may name no page. A block may `shows` an equation (display TeX with `\term{key}{…}`): drawn
+# A block with blocks may name no page; a block with neither page nor blocks is a placeholder. A block may `shows` an equation (display TeX with `\term{key}{…}`): drawn
 # across the top of its diagram in place of its label; its siblings may take a `term`'s colour, and their row
 # captions may colour its terms with `\term`.
 DECK_FILE = "deck.toml"
@@ -898,7 +898,9 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
                 label = ""
             elif len(label.split()) > DECK_LABEL_MAX_WORDS or "\n" in label:
                 errors.add(where, f"{block_at}: a label is at most {DECK_LABEL_MAX_WORDS} words on one line, never a sentence")
-            pageless = "page" not in block and isinstance(block.get("blocks"), list) and bool(block["blocks"])
+            # No page: with blocks, only their diagram (or a box walked straight into them); without, a placeholder,
+            # drawn but neither walked nor clicked. Either is named by its label's slug.
+            pageless = "page" not in block
             if pageless:
                 page_id, block_id = None, slug(label)
                 if block_id in pages_by_id:
