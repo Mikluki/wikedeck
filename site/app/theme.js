@@ -1,10 +1,10 @@
 // ABOUTME: The theme, light or dark, as data-theme on the root element (tokens.css holds both palettes): it follows the system setting until the reader toggles, and that choice is kept.
-// ABOUTME: Entry point: loaded in the page's head so the first paint has the theme; WIKI.theme.toggle(), .current(); a change calls every WIKI.theme.onChange listener.
+// ABOUTME: Entry point: loaded in the page's head so the first paint has the theme; VIEWER.theme.toggle(), .current(); a change calls every VIEWER.theme.onChange listener.
 (function () {
   'use strict';
-  const WIKI = (window.WIKI = window.WIKI || {});
-  const theme = (WIKI.theme = { listeners: [] });
-  const THEME_KEY = 'wiki-theme';
+  const VIEWER = (window.VIEWER = window.VIEWER || {});
+  const theme = (VIEWER.theme = { listeners: [] });
+  const THEME_KEY = 'viewer-theme';
   const SYSTEM_DARK = window.matchMedia('(prefers-color-scheme: dark)');
 
   function savedTheme() {

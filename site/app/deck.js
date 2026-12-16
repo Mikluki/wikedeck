@@ -1,12 +1,12 @@
 // ABOUTME: The talk's map (graph.json `deck`, from data/deck.toml): its tree of blocks with their parents and groups; the talk's path, the tree depth first (a block with a diagram shows it, then its page's slides, or its reference part while it has none, then each of its blocks); and a diagram, drawn from one block's blocks as SVG: rows left to right stacked top to bottom, what each block carries on its outgoing arrow, colour by group, a legend line of the groups; a block with neither page nor blocks a placeholder, drawn dashed and never walked.
-// ABOUTME: Entry point: WIKI.deck.build() once after the model; .root (null with no deck), .path (stops { page, slide }: `page` a block's id, its page or, for a block with no page, its label's slug), .nodeOf(id), .stopIndex(stop), .lastStopIndex(node), .ancestors(node), .blocksAbove(node), .diagramTitle(node), .holds(node, stop), .isPlaceholder(node), .firstStop(node), .groupColour(key), .diagram(node, options).
+// ABOUTME: Entry point: VIEWER.deck.build() once after the model; .root (null with no deck), .path (stops { page, slide }: `page` a block's id, its page or, for a block with no page, its label's slug), .nodeOf(id), .stopIndex(stop), .lastStopIndex(node), .ancestors(node), .blocksAbove(node), .diagramTitle(node), .holds(node, stop), .isPlaceholder(node), .firstStop(node), .groupColour(key), .diagram(node, options).
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const model = WIKI.model;
-  const frame = WIKI.frame;
+  const VIEWER = window.VIEWER;
+  const model = VIEWER.model;
+  const frame = VIEWER.frame;
   const svg = frame.svg;
-  const deck = (WIKI.deck = { root: null, path: [] });
+  const deck = (VIEWER.deck = { root: null, path: [] });
 
   let nodeByPage = {};
 
@@ -117,7 +117,7 @@
     probe.remove();
     return width;
   }
-  const textWidth = (text, fontSize) => (measure(WIKI.markdown.escapeHtml(text), 'deck-measure-label') * fontSize) / MEASURE_SIZE;
+  const textWidth = (text, fontSize) => (measure(VIEWER.markdown.escapeHtml(text), 'deck-measure-label') * fontSize) / MEASURE_SIZE;
 
   // A label in lines no wider than `room` at `fontSize`, words never split (a longer word gets a line of its own).
   function labelLines(label, fontSize, room) {
@@ -141,7 +141,7 @@
     const settings = options || {};
     const width = deck.DIAGRAM_WIDTH;
     const showing = node.blocks.find((block) => block.shows) || null;
-    const equation = showing ? WIKI.markdown.termEquation(showing.shows) : null;
+    const equation = showing ? VIEWER.markdown.termEquation(showing.shows) : null;
     const chain = node.blocks.filter((block) => !block.returns && !block.shows);
     const returning = node.blocks.find((block) => block.returns) || null;
     const rowed = chain.some((block) => block.row);
@@ -154,7 +154,7 @@
     const blockHeight = rowed ? ROW_BLOCK_HEIGHT : BLOCK_HEIGHT;
     const colourOf = (block) => (equation ? (block.term && equation.colours[block.term] ? 'var(--term-' + equation.colours[block.term] + ')' : null)
       : deck.groupColour(block.group)) || 'var(--ink-2)';
-    const carriesHtml = (block) => WIKI.markdown.mathHtml('$' + block.carries + '$');
+    const carriesHtml = (block) => VIEWER.markdown.mathHtml('$' + block.carries + '$');
     const carriesAtMeasure = new Map(node.blocks.map((block) => [block, block.carries ? measure(carriesHtml(block), 'deck-carries', MEASURE_SIZE) : 0]));
     const minimumGap = rowed ? 48 : chain.length > 5 ? 40 : 84;
     const labelled = node.blocks.filter((block) => !block.shows);
@@ -230,7 +230,7 @@
       blockGroup(showing, left, y, rowWidth, SHOWS_HEIGHT, foreign(left, y, rowWidth, SHOWS_HEIGHT, 'deck-shows', equation.html, size));
       y += SHOWS_HEIGHT + SHOWS_GAP;
     }
-    const captionHtml = (caption) => WIKI.markdown.inline(caption, null, equation ? equation.colours : null);
+    const captionHtml = (caption) => VIEWER.markdown.inline(caption, null, equation ? equation.colours : null);
     rows.forEach((row, rowIndex) => {
       if (row.caption) {
         parts.push(foreign(left, y, width - left - SIDE / 2, CAPTION_HEIGHT, 'deck-row-caption', captionHtml(row.caption)));
@@ -292,7 +292,7 @@
       const entry = (swatch, name) => {
         parts.push(swatch(x, baseline));
         parts.push(svg('text', { class: 'deck-legend-name', x: x + 40, y: baseline, text: name }));
-        x += 40 + measure(WIKI.markdown.escapeHtml(name), 'deck-legend-name') + 40;
+        x += 40 + measure(VIEWER.markdown.escapeHtml(name), 'deck-legend-name') + 40;
       };
       shownGroups.forEach((group) => entry((swatchX, swatchBaseline) => svg('rect', { class: 'deck-legend-swatch', x: swatchX, y: swatchBaseline - 19, width: 28, height: 22, rx: 5,
         style: { '--group': deck.groupColour(group.key) } }), group.name));

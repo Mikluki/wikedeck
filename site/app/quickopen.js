@@ -1,12 +1,12 @@
 // ABOUTME: Quick-open, one box in two modes: `pages` matches page titles, ids and kinds (every word a substring, else the letters in order; a title match first), `headings` matches headings' own text (every word a substring); arrows or Shift-J Shift-K move, Enter goes, Tab (or Shift-Tab) switches mode keeping the query, Esc closes.
-// ABOUTME: Entry point: WIKI.quickOpen.mount(dialog) once; .open('pages') (`ff`, `/`, the top line's "Jump to"), .open('headings') (`fs`, Ctrl-K), .isOpen().
+// ABOUTME: Entry point: VIEWER.quickOpen.mount(dialog) once; .open('pages') (`ff`, `/`, the top line's "Jump to"), .open('headings') (`fs`, Ctrl-K), .isOpen().
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const model = WIKI.model;
-  const frame = WIKI.frame;
+  const VIEWER = window.VIEWER;
+  const model = VIEWER.model;
+  const frame = VIEWER.frame;
   const el = frame.el;
-  const quickOpen = (WIKI.quickOpen = {});
+  const quickOpen = (VIEWER.quickOpen = {});
 
   const MAX_RESULTS = 60;
   // What each mode searches and says. `hereFirst`: this page's entries first among equals (and
@@ -88,8 +88,8 @@
     }, [
       el('span', { class: 'kind-dot', style: { '--kind': model.kindColour(page.kind) }, 'aria-hidden': 'true' }),
       entry.heading ? el('span', { class: 'quick-mark', text: '#', 'aria-hidden': 'true' }) : null,
-      el('span', { class: 'quick-label', html: WIKI.markdown.mathHtml(entry.label) }),
-      el('span', { class: 'quick-context', html: WIKI.markdown.mathHtml(model.unlinked(entry.context)) })
+      el('span', { class: 'quick-label', html: VIEWER.markdown.mathHtml(entry.label) }),
+      el('span', { class: 'quick-context', html: VIEWER.markdown.mathHtml(model.unlinked(entry.context)) })
     ]);
   }
 

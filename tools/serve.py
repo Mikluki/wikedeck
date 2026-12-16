@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-# ABOUTME: Serves the wiki viewer (site/) on 127.0.0.1 and rebuilds data/ into graph.json on every load of it.
+# ABOUTME: Serves the viewer (site/) on 127.0.0.1 and rebuilds data/ into graph.json on every load of it.
 # ABOUTME: Entry point: `tools/serve.py [what]` (free port, opens the browser on `what`: a page id, its file, `id#heading-slug`, or a hash), `--port N`, `--no-browser`.
 """Serve the viewer and rebuild on reload.
 
@@ -133,7 +133,7 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Serve the wiki viewer; rebuild on every reload.")
+    parser = argparse.ArgumentParser(description="Serve the viewer; rebuild on every reload.")
     parser.add_argument("--port", type=int, default=0, help="port (default: pick a free one)")
     parser.add_argument("--no-browser", action="store_true", help="print the URL, open nothing")
     parser.add_argument("what", nargs="?", help="what to open: a page id, its .md file, id#heading-slug, or a URL hash such as 'p=berkeley-pass&h=the-single-chip'")

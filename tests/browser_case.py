@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 import build
-from wiki_fixture import write_data
+from site_fixture import write_data
 
 try:
     from playwright.sync_api import Error as PlaywrightError
@@ -17,7 +17,7 @@ except ImportError:
 
 _INSTALL = "uv run --with playwright==<the justfile's pin> playwright install chromium-headless-shell"
 # Set by `just test-all`: the suite must run, so a missing Playwright or browser fails it instead of skipping it.
-_REQUIRED = os.environ.get("WIKI_BROWSER_TESTS") == "required"
+_REQUIRED = os.environ.get("VIEWER_BROWSER_TESTS") == "required"
 _SITE_PARTS = ("index.html", "style", "app", "vendor")
 
 
@@ -33,7 +33,7 @@ class BrowserCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if sync_playwright is None:
-            raise RuntimeError(f"WIKI_BROWSER_TESTS=required but Playwright is not installed ({_INSTALL})")
+            raise RuntimeError(f"VIEWER_BROWSER_TESTS=required but Playwright is not installed ({_INSTALL})")
         cls.folder = tempfile.TemporaryDirectory()
         root = Path(cls.folder.name)
         cls.graph, errors = build.build(cls.data_root(root))
@@ -53,7 +53,7 @@ class BrowserCase(unittest.TestCase):
             cls.folder.cleanup()
             problem = f"no browser for this Playwright ({_INSTALL}): {str(error).splitlines()[0]}"
             if _REQUIRED:
-                raise RuntimeError("WIKI_BROWSER_TESTS=required but " + problem) from error
+                raise RuntimeError("VIEWER_BROWSER_TESTS=required but " + problem) from error
             raise unittest.SkipTest(problem)
 
     @classmethod

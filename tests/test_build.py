@@ -13,7 +13,7 @@ import bib
 import build
 import check_refs
 import serve
-from wiki_fixture import DECK, DEMO, SCHEMA, write_data
+from site_fixture import DECK, DEMO, SCHEMA, write_data
 
 
 def page_text(front: str, body: str = "Text.\n") -> str:
@@ -457,13 +457,13 @@ class Fails(_Fixture):
         self.assertEqual(next(kind for kind in graph["kinds"] if kind["id"] == "open")["pinned"], ["open-question"])
 
     def test_landing_page_is_a_page_id_passed_to_the_viewer(self):
-        graph, errors = self.build({"schema.toml": build_schema_with('title = "Fixture wiki"', 'title = "Fixture wiki"\nlanding = "first-argument"')})
+        graph, errors = self.build({"schema.toml": build_schema_with('title = "Fixture deck"', 'title = "Fixture deck"\nlanding = "first-argument"')})
         self.assertEqual(list(errors), [])
         self.assertEqual(graph["meta"]["landing"], "first-argument")
         self.assertEqual(self.build()[0]["meta"]["landing"], "")  # none declared: the index
-        self.assertFails({"schema.toml": build_schema_with('title = "Fixture wiki"', 'title = "Fixture wiki"\nlanding = "nowhere"')},
+        self.assertFails({"schema.toml": build_schema_with('title = "Fixture deck"', 'title = "Fixture deck"\nlanding = "nowhere"')},
                          "[meta] landing = 'nowhere' is not a page id")
-        self.assertFails({"schema.toml": build_schema_with('title = "Fixture wiki"', 'title = "Fixture wiki"\nhome = "first-argument"')},
+        self.assertFails({"schema.toml": build_schema_with('title = "Fixture deck"', 'title = "Fixture deck"\nhome = "first-argument"')},
                          "[meta]: unknown key 'home'")
 
     def test_math_outside_dollars(self):
@@ -514,7 +514,7 @@ class LinkedPages(unittest.TestCase):
     def build_linked(self, overrides=None, linked_body=LINKED, present=True):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            data = write_data(root / "wiki", {"pages/open/open-question.md": page_text(
+            data = write_data(root / "notes", {"pages/open/open-question.md": page_text(
                 'title = "Q"\ntagline = "Q."', "See [[re_demo]] and [[re_demo#schematic]].\n"), **(overrides or {})})
             design = root / "other" / "sim" / "re_demo"
             if present:

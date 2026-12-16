@@ -1,11 +1,11 @@
 // ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` typeset by KaTeX (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short), a display equation with `\term{key}{…}` and a `{key}` legend under it a term card, each term and its legend row in one colour.
-// ABOUTME: Entry points: WIKI.markdown.render(text, page) for a page body, .inline(text, page) for a one-line field with links, .mathHtml(text) for a plain field (escaped text, its `$…$` as math).
+// ABOUTME: Entry points: VIEWER.markdown.render(text, page) for a page body, .inline(text, page) for a one-line field with links, .mathHtml(text) for a plain field (escaped text, its `$…$` as math).
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const model = WIKI.model;
-  const frame = WIKI.frame;
-  const markdown = (WIKI.markdown = {});
+  const VIEWER = window.VIEWER;
+  const model = VIEWER.model;
+  const frame = VIEWER.frame;
+  const markdown = (VIEWER.markdown = {});
 
   const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   markdown.escapeHtml = escapeHtml;
@@ -328,18 +328,18 @@
 
   // ==== demos ====
 
-  // A demo runs sandboxed (scripts only, in an opaque origin: it cannot reach the wiki's page or storage) at the
+  // A demo runs sandboxed (scripts only, in an opaque origin: it cannot reach the viewer's page or storage) at the
   // height its file declares. It learns the theme from `#theme=light|dark` when it loads and from a message
   // { theme } on every change (and on load, in case it changed while loading). On paper, its alt text instead.
   function demoHtml(demo, altText) {
-    return '<iframe class="demo" src="' + escapeHtml(demo.src + '#theme=' + WIKI.theme.current()) + '" height="' + Number(demo.height) +
+    return '<iframe class="demo" src="' + escapeHtml(demo.src + '#theme=' + VIEWER.theme.current()) + '" height="' + Number(demo.height) +
       '" title="' + escapeHtml(model.plainText(altText)) + '" sandbox="allow-scripts" loading="lazy"></iframe>' +
-      '<span class="demo-print">Interactive in the wiki: ' + markdown.mathHtml(altText) + '</span>';
+      '<span class="demo-print">Interactive in the deck: ' + markdown.mathHtml(altText) + '</span>';
   }
 
   const tellTheme = (frameElement, themeName) => frameElement.contentWindow && frameElement.contentWindow.postMessage({ theme: themeName }, '*');
   document.addEventListener('load', (event) => {
-    if (event.target instanceof HTMLIFrameElement && event.target.classList.contains('demo')) tellTheme(event.target, WIKI.theme.current());
+    if (event.target instanceof HTMLIFrameElement && event.target.classList.contains('demo')) tellTheme(event.target, VIEWER.theme.current());
   }, true);
 
   const renderer = {
@@ -349,7 +349,7 @@
       if (demo) return demoHtml(demo, token.text);
       const figure = renderingPage && renderingPage.figures[token.href];
       if (!figure) return false;
-      return '<img class="figure' + (figure.raster ? ' raster' : '') + '" src="' + escapeHtml(figure[WIKI.theme.current()]) +
+      return '<img class="figure' + (figure.raster ? ' raster' : '') + '" src="' + escapeHtml(figure[VIEWER.theme.current()]) +
         '" data-light="' + escapeHtml(figure.light) + '" data-dark="' + escapeHtml(figure.dark) + '" alt="' + escapeHtml(token.text) + '">';
     },
     // A heading carries its anchor (data-slug) and a mark that links to it.
@@ -396,7 +396,7 @@
   };
 
   // Every figure on screen swaps to the file drawn for the new theme; every demo is told it.
-  WIKI.theme.onChange((themeName) => {
+  VIEWER.theme.onChange((themeName) => {
     for (const image of document.querySelectorAll('img.figure')) image.setAttribute('src', image.dataset[themeName]);
     for (const frameElement of document.querySelectorAll('iframe.demo')) tellTheme(frameElement, themeName);
   });

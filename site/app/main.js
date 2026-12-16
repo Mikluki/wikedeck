@@ -2,8 +2,8 @@
 // ABOUTME: Entry point: runs on load (the last script); no graph shows one message instead of the page, and a failed rebuild (tools/serve.py) shows its errors over the last good one.
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const frame = WIKI.frame;
+  const VIEWER = window.VIEWER;
+  const frame = VIEWER.frame;
 
   function fatal(message) {
     const box = document.getElementById('fatal');
@@ -31,25 +31,25 @@
 
   function boot() {
     if (!window.GRAPH || !Array.isArray(window.GRAPH.pages)) {
-      fatal('No wiki data. Run tools/build.py (or tools/serve.py) first.' + ((window.GRAPH_ERRORS || []).length ? '\n\n' + window.GRAPH_ERRORS.join('\n') : ''));
+      fatal('No deck data. Run tools/build.py (or tools/serve.py) first.' + ((window.GRAPH_ERRORS || []).length ? '\n\n' + window.GRAPH_ERRORS.join('\n') : ''));
       return;
     }
-    WIKI.model.build(window.GRAPH);
-    WIKI.deck.build();
+    VIEWER.model.build(window.GRAPH);
+    VIEWER.deck.build();
     frame.init();
     applyScale();
     frame.on('prefs', (detail) => detail.name === 'scale' && applyScale());
 
-    document.getElementById('open-search').addEventListener('click', () => WIKI.quickOpen.open('pages'));
-    document.getElementById('open-present').addEventListener('click', () => WIKI.present.toggle());
-    document.getElementById('toggle-theme').addEventListener('click', () => WIKI.theme.toggle());
-    document.getElementById('open-keys').addEventListener('click', () => WIKI.keys.showKeys());
+    document.getElementById('open-search').addEventListener('click', () => VIEWER.quickOpen.open('pages'));
+    document.getElementById('open-present').addEventListener('click', () => VIEWER.present.toggle());
+    document.getElementById('toggle-theme').addEventListener('click', () => VIEWER.theme.toggle());
+    document.getElementById('open-keys').addEventListener('click', () => VIEWER.keys.showKeys());
 
-    WIKI.quickOpen.mount(document.getElementById('quick-open'));
-    WIKI.keys.mount(document.getElementById('keys'));
-    WIKI.mentionsPane.mount(document.getElementById('mentions-pane'), document.getElementById('mentions-divider'), document.getElementById('layout'));
-    WIKI.page.mount(document.getElementById('reader'), document.getElementById('page'), document.getElementById('crumb'));
-    WIKI.present.mount(document.getElementById('present')); // after the page: its canvas takes the focus the page's render gives the reader
+    VIEWER.quickOpen.mount(document.getElementById('quick-open'));
+    VIEWER.keys.mount(document.getElementById('keys'));
+    VIEWER.mentionsPane.mount(document.getElementById('mentions-pane'), document.getElementById('mentions-divider'), document.getElementById('layout'));
+    VIEWER.page.mount(document.getElementById('reader'), document.getElementById('page'), document.getElementById('crumb'));
+    VIEWER.present.mount(document.getElementById('present')); // after the page: its canvas takes the focus the page's render gives the reader
     showBuildErrors(window.GRAPH_ERRORS);
   }
 

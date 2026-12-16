@@ -1,10 +1,10 @@
 // ABOUTME: The keyboard: `ff` and `/` quick-open's pages, `fs` and Ctrl-K its headings, `fd` link hints (hints.js), `j` `k` scroll a few lines (held: smoothly on), `u` `d` half a page, `gg` `G` start and end, `gm` the mentions pane, `gh` the index, `[` `]` previous and next heading (the ones not folded away), `zm` `zl` fold and unfold all, `za` the fold being read (a folded heading at the top, else the last heading above a quarter of the way down; that heading shows its `#`), `H` `L` back and forward, `cc` the page's file path onto the clipboard, `+` `-` `0` text size, `t` light or dark, `p` present mode in or out, `?` the list of keys; presenting, → ↓ Space PageDown forward and ← PageUp Shift-Space back along the talk, Esc ↑ up to the enclosing diagram.
-// ABOUTME: Entry point: WIKI.keys.mount(keysDialog) once; the top line's buttons call the same actions.
+// ABOUTME: Entry point: VIEWER.keys.mount(keysDialog) once; the top line's buttons call the same actions.
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const frame = WIKI.frame;
-  const keys = (WIKI.keys = {});
+  const VIEWER = window.VIEWER;
+  const frame = VIEWER.frame;
+  const keys = (VIEWER.keys = {});
 
   let keysDialog = null;
 
@@ -23,8 +23,8 @@
     // Where the reader is: the route's heading while it is in the upper half (near the page's end
     // it cannot reach the top), else the last heading at or above the top (slack for scroll-margin).
     // A jump still landing counts as there.
-    let at = headings.findIndex((heading) => heading.dataset.slug === (WIKI.page.landing || frame.route.heading));
-    const exact = at >= 0 && (WIKI.page.landing !== null || (offsets[at] > -10 && offsets[at] < reader.clientHeight / 2));
+    let at = headings.findIndex((heading) => heading.dataset.slug === (VIEWER.page.landing || frame.route.heading));
+    const exact = at >= 0 && (VIEWER.page.landing !== null || (offsets[at] > -10 && offsets[at] < reader.clientHeight / 2));
     if (!exact) {
       at = -1;
       offsets.forEach((offset, index) => {
@@ -60,7 +60,7 @@
     const foldedAtTop = headings.find((heading) => {
       const offset = heading.getBoundingClientRect().top - readerTop;
       const slack = (parseFloat(getComputedStyle(heading).scrollMarginTop) || 0) + 8;
-      return Math.abs(offset) <= slack && WIKI.page.isFolded(heading);
+      return Math.abs(offset) <= slack && VIEWER.page.isFolded(heading);
     });
     if (foldedAtTop) return foldedAtTop;
     const readingLine = readerTop + reader.clientHeight * READING_LINE_FRACTION;
@@ -120,7 +120,7 @@
   }
 
   // What j k d u scroll: the reader, or presenting, the reference part's box on the canvas.
-  const scrollBox = () => WIKI.present.scrollBox() || document.getElementById('reader');
+  const scrollBox = () => VIEWER.present.scrollBox() || document.getElementById('reader');
 
   function scrollFrame(time) {
     scrollFramePending = false;
@@ -201,8 +201,8 @@
   // pages directory; absolute where the build gave the repo root (site/data), from the repo root
   // in the bundle (which does not carry it).
   function copyFilePath() {
-    const meta = WIKI.model.meta;
-    const shown = frame.route.page ? WIKI.model.page(frame.route.page) : null;
+    const meta = VIEWER.model.meta;
+    const shown = frame.route.page ? VIEWER.model.page(frame.route.page) : null;
     const repoPath = shown ? shown.source : meta.pages_dir;
     const filePath = meta.repo_root ? meta.repo_root + '/' + repoPath : repoPath;
     frame.copyToClipboard(filePath, 'Path copied', 'Clipboard refused; the path: ' + filePath);
@@ -214,14 +214,14 @@
   // Esc or any other key cancels.
   const PREFIX_WAIT_MS = 1000;
   const PREFIX_ACTIONS = {
-    g: { g: () => scrollToStart(), m: () => WIKI.mentionsPane.toggle(), h: () => frame.go({ page: null }) },
-    f: { f: () => WIKI.quickOpen.open('pages'), s: () => WIKI.quickOpen.open('headings'), d: () => WIKI.hints.show() },
+    g: { g: () => scrollToStart(), m: () => VIEWER.mentionsPane.toggle(), h: () => frame.go({ page: null }) },
+    f: { f: () => VIEWER.quickOpen.open('pages'), s: () => VIEWER.quickOpen.open('headings'), d: () => VIEWER.hints.show() },
     z: {
-      m: () => WIKI.page.foldAll(headingAtTop()),
-      l: () => WIKI.page.unfoldAll(headingAtTop()),
+      m: () => VIEWER.page.foldAll(headingAtTop()),
+      l: () => VIEWER.page.unfoldAll(headingAtTop()),
       a: () => {
         const heading = zaTarget();
-        if (heading) WIKI.page.toggleFold(heading);
+        if (heading) VIEWER.page.toggleFold(heading);
       }
     },
     c: { c: () => copyFilePath() }
@@ -242,7 +242,7 @@
   }
 
   const ACTIONS = {
-    '/': () => WIKI.quickOpen.open('pages'),
+    '/': () => VIEWER.quickOpen.open('pages'),
     j: () => startScroll(1),
     k: () => startScroll(-1),
     d: (event) => scrollHalfPage(1, event.repeat),
@@ -256,22 +256,22 @@
     0: () => frame.stepScale(0),
     ']': () => stepHeading(1),
     '[': () => stepHeading(-1),
-    t: () => WIKI.theme.toggle(),
-    p: () => WIKI.present.toggle(),
+    t: () => VIEWER.theme.toggle(),
+    p: () => VIEWER.present.toggle(),
     '?': () => keys.showKeys()
   };
 
   // Presenting: the talk's keys, as Slidev's (a clicker sends PageDown and PageUp), and of the
   // reading keys only those that make sense over the canvas; the rest would act on the page under it.
   const PRESENT_ACTIONS = {
-    ArrowRight: () => WIKI.present.step(1),
-    ArrowDown: () => WIKI.present.step(1),
-    PageDown: () => WIKI.present.step(1),
-    ' ': (event) => WIKI.present.step(event.shiftKey ? -1 : 1),
-    ArrowLeft: () => WIKI.present.step(-1),
-    PageUp: () => WIKI.present.step(-1),
-    ArrowUp: () => WIKI.present.up(),
-    Escape: () => WIKI.present.up()
+    ArrowRight: () => VIEWER.present.step(1),
+    ArrowDown: () => VIEWER.present.step(1),
+    PageDown: () => VIEWER.present.step(1),
+    ' ': (event) => VIEWER.present.step(event.shiftKey ? -1 : 1),
+    ArrowLeft: () => VIEWER.present.step(-1),
+    PageUp: () => VIEWER.present.step(-1),
+    ArrowUp: () => VIEWER.present.up(),
+    Escape: () => VIEWER.present.up()
   };
   const PRESENT_READING_KEYS = ['/', 'H', 'L', 't', 'p', '?'];
   const PRESENT_SCROLL_KEYS = ['j', 'k', 'd', 'u']; // only while a reference part scrolls on the canvas
@@ -283,7 +283,7 @@
     clearPrefix();
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
       event.preventDefault();
-      if (!WIKI.quickOpen.isOpen()) WIKI.quickOpen.open('headings');
+      if (!VIEWER.quickOpen.isOpen()) VIEWER.quickOpen.open('headings');
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -295,7 +295,7 @@
       if (prefixAction) prefixAction();
       return;
     }
-    if (WIKI.present.isActive()) {
+    if (VIEWER.present.isActive()) {
       const presentAction = PRESENT_ACTIONS[event.key];
       if (presentAction) {
         event.preventDefault();
@@ -303,7 +303,7 @@
         return;
       }
       const allowed = PRESENT_READING_KEYS.includes(event.key) || PRESENT_PREFIXES.includes(event.key) ||
-        (PRESENT_SCROLL_KEYS.includes(event.key) && WIKI.present.scrollBox());
+        (PRESENT_SCROLL_KEYS.includes(event.key) && VIEWER.present.scrollBox());
       if (!allowed) return;
     }
     if (PREFIX_ACTIONS[event.key]) {

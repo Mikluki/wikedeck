@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- ABOUTME: The wiki viewer: a thin top line (where the reader is, then the buttons), the page filling the window, the mentions pane beside it (closed by default), present mode's canvas over it all (hidden until presenting), the quick-open and keys dialogs, then classic scripts in dependency order. -->
-<!-- ABOUTME: Entry point: open from disk after tools/build.py, through tools/serve.py, or as dist/wiki.html (tools/build.py --bundle). -->
+<!-- ABOUTME: The viewer of the deck and its pages: a thin top line (where the reader is, then the buttons), the page filling the window, the mentions pane beside it (closed by default), present mode's canvas over it all (hidden until presenting), the quick-open and keys dialogs, then classic scripts in dependency order. -->
+<!-- ABOUTME: Entry point: open from disk after tools/build.py, through tools/serve.py, or as dist/deck.html (tools/build.py --bundle). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Wiki</title>
+<title>Deck</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="style/tokens.css">
 <link rel="stylesheet" href="style/chrome.css">
@@ -17,7 +17,7 @@
 </head>
 <body>
 <header class="topbar">
-  <!-- Where the reader is: "kind :: title" on a page (the kind links the index), the wiki's title on the index; page.js fills it. -->
+  <!-- Where the reader is: "kind :: title" on a page (the kind links the index), the deck's title on the index; page.js fills it. -->
   <nav id="crumb" class="crumb" aria-label="Where you are"></nav>
   <span class="spacer"></span>
   <button type="button" id="open-search" class="tool search-button" title="Jump to a page (ff or /); to a heading: fs or Ctrl-K">Jump to</button>

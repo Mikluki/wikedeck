@@ -1,14 +1,14 @@
 // ABOUTME: Present mode: a fixed 16:9 canvas over the whole window, scaled to fit and letterboxed, showing one stop of the talk at a time: a diagram of the deck (its blocks to click or enter), or a page's slide (one per screen, figures and demos scaled to fit) or reference part (scrolling inside the canvas) under a strip that shows the enclosing diagram with the current block lit; a slide's tables and term-card legends are sized to fit it and its content centred when it leaves room. Visited blocks are dimmed.
-// ABOUTME: Entry point: WIKI.present.mount(overlay) once; it follows the frame's route (`s` in the URL); .toggle() (`p`: in at the slide being read, out at the place presented), .step(+1 or -1) along the talk's path, .up() to the enclosing diagram, .isActive(), .scrollBox() (the reference part's box, for j k d u).
+// ABOUTME: Entry point: VIEWER.present.mount(overlay) once; it follows the frame's route (`s` in the URL); .toggle() (`p`: in at the slide being read, out at the place presented), .step(+1 or -1) along the talk's path, .up() to the enclosing diagram, .isActive(), .scrollBox() (the reference part's box, for j k d u).
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const model = WIKI.model;
-  const frame = WIKI.frame;
-  const markdown = WIKI.markdown;
-  const deck = WIKI.deck;
+  const VIEWER = window.VIEWER;
+  const model = VIEWER.model;
+  const frame = VIEWER.frame;
+  const markdown = VIEWER.markdown;
+  const deck = VIEWER.deck;
   const el = frame.el;
-  const present = (WIKI.present = {});
+  const present = (VIEWER.present = {});
 
   // The canvas in CSS px before scaling, as Slidev's: 16:9.
   const CANVAS_WIDTH = 1600;
@@ -122,14 +122,14 @@
       return;
     }
     const page = model.page(frame.route.page);
-    const slideRead = page ? WIKI.page.slideAtReadingLine() : null;
+    const slideRead = page ? VIEWER.page.slideAtReadingLine() : null;
     let stop = null;
     if (slideRead) stop = { page: page.id, slide: slideRead };
     else if (page && dropped && dropped.page === page.id) stop = dropped;
     else if (deck.root) stop = { page: deck.root.id, slide: 'diagram' };
     else if (page && page.slides.length) stop = { page: page.id, slide: 1 };
     if (stop) go(stop);
-    else frame.toast('Nothing to present: this page has no slides and the wiki no deck');
+    else frame.toast('Nothing to present: this page has no slides and there is no deck.toml');
   };
 
   // The heading at the top of the reference part's box, so `p` lands on it in reading mode.
@@ -334,7 +334,7 @@
     }
     if (deck.nodeOf(stop.page) && stop.slide !== 'diagram') seen.add(stop.page);
     if (deck.stopIndex(stop) >= 0) lastOnPath = { page: stop.page, slide: stop.slide };
-    document.title = (page ? model.plainText(page.title) : node ? node.label : stop.page) + ' · ' + (model.meta.title || 'Wiki');
+    document.title = (page ? model.plainText(page.title) : node ? node.label : stop.page) + ' · ' + (model.meta.title || 'Deck');
     if (!overlay.contains(document.activeElement)) overlay.focus({ preventScroll: true });
     settle(renderId);
   }
@@ -345,10 +345,10 @@
     const drop = pendingDrop;
     pendingDrop = null;
     if (detail.route.page !== drop.page) return;
-    if (drop.slide !== 'reference') WIKI.page.showSlide(drop.slide);
+    if (drop.slide !== 'reference') VIEWER.page.showSlide(drop.slide);
   }
 
-  // A wiki link on the canvas opens its target in present mode: the slide holding its heading, else
+  // A page link on the canvas opens its target in present mode: the slide holding its heading, else
   // the reference part at it; a page with no heading named, its first slide, else its reference part.
   function onClick(event) {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;

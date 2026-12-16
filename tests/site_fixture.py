@@ -6,7 +6,7 @@ from pathlib import Path
 
 SCHEMA = '''
 [meta]
-title = "Fixture wiki"
+title = "Fixture deck"
 
 [[kind]]
 id = "hardware"
@@ -300,7 +300,7 @@ PRESENT_OVERRIDES = {
         "+++\n## The chip", "+++\n" + "A paragraph above the chip.\n\n" * 30 + "## The chip"),
 }
 
-# A demo: a slider and its value, and the theme the wiki tells it (#theme=… on load, a message on a change).
+# A demo: a slider and its value, and the theme the viewer tells it (#theme=… on load, a message on a change).
 DEMO = '''<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="demo-height" content="120">
 <style>:root { color-scheme: light; } :root[data-theme="dark"] { color-scheme: dark; }</style>

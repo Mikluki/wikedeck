@@ -1,5 +1,5 @@
-# ABOUTME: Browser tests of the viewer on the fixture wiki, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages by title or kind, a title first, and headings, Tab between them, Shift-J Shift-K move), links and Back (picked jumps, a citation and gg G are history entries, `[` `]` and picking the shown heading again are not; Back returns to the place, Forward redoes the jump), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, demos (sandboxed at their declared height, a slider inside, told the theme without a reset, printed as their description, inlined in the bundle), the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl, za on the section being read and again on a folded heading at the top, its target's `#` shown as the reader moves, a click, jumps opening them, `[` `]` past them, unfolded on return), link hints (fd: only links, citations and details folds in view, one label per destination across page and pane, a label follows its link or citation, a note's or Mentioned by's label toggles its fold with no route, two-letter labels, Esc, a letter matching none, a scroll, the mentions pane), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index, `cc` (the file path, absolute or from the repo root, a refused clipboard), printing (folds, notes and Mentioned by open, chrome hidden, light, all restored after; no blank last page in the PDF).
-# ABOUTME: Entry point: `just test-all` (Playwright pinned, WIKI_BROWSER_TESTS=required: a missing Playwright or browser is an error); under plain `just test` the suite skips.
+# ABOUTME: Browser tests of the viewer on the fixture, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages by title or kind, a title first, and headings, Tab between them, Shift-J Shift-K move), links and Back (picked jumps, a citation and gg G are history entries, `[` `]` and picking the shown heading again are not; Back returns to the place, Forward redoes the jump), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, demos (sandboxed at their declared height, a slider inside, told the theme without a reset, printed as their description, inlined in the bundle), the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl, za on the section being read and again on a folded heading at the top, its target's `#` shown as the reader moves, a click, jumps opening them, `[` `]` past them, unfolded on return), link hints (fd: only links, citations and details folds in view, one label per destination across page and pane, a label follows its link or citation, a note's or Mentioned by's label toggles its fold with no route, two-letter labels, Esc, a letter matching none, a scroll, the mentions pane), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index, `cc` (the file path, absolute or from the repo root, a refused clipboard), printing (folds, notes and Mentioned by open, chrome hidden, light, all restored after; no blank last page in the PDF).
+# ABOUTME: Entry point: `just test-all` (Playwright pinned, VIEWER_BROWSER_TESTS=required: a missing Playwright or browser is an error); under plain `just test` the suite skips.
 import re
 import unittest
 import zlib
@@ -8,7 +8,7 @@ from browser_case import BrowserCase
 
 
 class Viewer(BrowserCase):
-    """The fixture wiki, opened from disk and as the bundle."""
+    """The fixture, opened from disk and as the bundle."""
 
     def heading_offset(self, slug):
         """A heading's top relative to the reader's top, in px."""
@@ -51,7 +51,7 @@ class Viewer(BrowserCase):
         self.page.click(".mentioned-by summary")
         mentioned = self.page.locator(".mentioned-by a").all_inner_texts()
         self.assertEqual(sorted(mentioned), ["Berkeley chip", "Gibbs sweep", "The first argument"])
-        self.assertEqual(self.page.evaluate("document.title"), "p-bit array · Fixture wiki")
+        self.assertEqual(self.page.evaluate("document.title"), "p-bit array · Fixture deck")
 
     def test_mentioned_by_fold_is_closed_by_default_and_opens(self):
         self.open("p=p-bit-array")
@@ -99,7 +99,7 @@ class Viewer(BrowserCase):
     def test_gluing_exponents_stays_fast_beside_a_data_uri_sized_word(self):
         self.open("p=berkeley-ref")
         result = self.page.evaluate("""() => { const started = performance.now();
-          const html = WIKI.markdown.inline('A'.repeat(2000000) + ' area in m$^2$', null);
+          const html = VIEWER.markdown.inline('A'.repeat(2000000) + ' area in m$^2$', null);
           return { milliseconds: performance.now() - started, glued: html.includes('<span class="script-of-word">m<span class="katex"') }; }""")
         self.assertTrue(result["glued"])
         self.assertLess(result["milliseconds"], 1000)  # the bundle's figures are runs this long
@@ -107,7 +107,7 @@ class Viewer(BrowserCase):
     def test_punctuation_stays_on_the_line_of_the_formula_before_it(self):
         self.open("p=gibbs-sweep")
         tops = self.page.evaluate("""() => { const paragraph = document.createElement('p');
-          paragraph.innerHTML = WIKI.markdown.inline('$R$, then more words', null);
+          paragraph.innerHTML = VIEWER.markdown.inline('$R$, then more words', null);
           document.querySelector('.page-body').append(paragraph);
           const formula = paragraph.querySelector('.katex');
           paragraph.style.width = (formula.getBoundingClientRect().width + 1) + 'px';
@@ -124,7 +124,7 @@ class Viewer(BrowserCase):
     def test_a_square_root_leaves_no_gap_after_its_bar(self):
         self.open("p=gibbs-sweep")
         gap_in_em = self.page.evaluate("""() => { const paragraph = document.createElement('p');
-          paragraph.innerHTML = WIKI.markdown.inline('root $\\\\sqrt{12}$) after', null);
+          paragraph.innerHTML = VIEWER.markdown.inline('root $\\\\sqrt{12}$) after', null);
           document.querySelector('.page-body').append(paragraph);
           const formula = paragraph.querySelector('.katex');
           const root = formula.querySelector('.sqrt').getBoundingClientRect();
@@ -192,7 +192,7 @@ class Viewer(BrowserCase):
     def test_unknown_page_says_so(self):
         self.open("p=nowhere")
         self.assertEqual(self.page.inner_text(".page-head h1"), "No such page")
-        self.assertEqual(self.page.inner_text("#crumb"), "Fixture wiki")
+        self.assertEqual(self.page.inner_text("#crumb"), "Fixture deck")
 
     def test_page_head_has_no_kind_line(self):
         self.open("p=p-bit-array")
@@ -201,9 +201,9 @@ class Viewer(BrowserCase):
 
     # ==== the crumb ====
 
-    def test_crumb_shows_kind_and_title_on_a_page_and_the_wiki_title_on_the_index(self):
+    def test_crumb_shows_kind_and_title_on_a_page_and_the_decks_title_on_the_index(self):
         self.open()
-        self.assertEqual(self.page.inner_text("#crumb"), "Fixture wiki")
+        self.assertEqual(self.page.inner_text("#crumb"), "Fixture deck")
         self.assertEqual(self.page.locator("#crumb a").count(), 0)
         self.assertIn("Press / to jump to a page, fs to a heading.", self.page.inner_text(".page-head .tagline"))
         self.page.click('.index-list a[href="#p=gibbs-sweep"]')
@@ -212,7 +212,7 @@ class Viewer(BrowserCase):
         self.assertEqual(self.page.inner_text("#crumb .crumb-separator"), "::")
         self.assertEqual(self.page.inner_text("#crumb .crumb-title"), "Gibbs sweep")
         self.page.go_back()
-        self.page.wait_for_function("document.getElementById('crumb').textContent === 'Fixture wiki'")
+        self.page.wait_for_function("document.getElementById('crumb').textContent === 'Fixture deck'")
 
     def test_crumb_kind_goes_to_the_index(self):
         self.open("p=p-bit-array")
@@ -220,7 +220,7 @@ class Viewer(BrowserCase):
         self.page.click("#crumb .crumb-kind")
         self.page.wait_for_selector(".index")
         self.assertIn(self.hash(), ("", "#"))
-        self.assertEqual(self.page.inner_text("#crumb"), "Fixture wiki")
+        self.assertEqual(self.page.inner_text("#crumb"), "Fixture deck")
 
     def test_crumb_title_truncates_and_the_buttons_stay(self):
         self.page.set_viewport_size({"width": 700, "height": 600})
@@ -796,7 +796,7 @@ class Viewer(BrowserCase):
         self.open("p=clock-tree")
         self.page.emulate_media(media="print")
         self.assertFalse(self.page.is_visible("iframe.demo"))
-        self.assertEqual(self.page.inner_text(".demo-print"), "Interactive in the wiki: A slider setting the clock's share of the power")
+        self.assertEqual(self.page.inner_text(".demo-print"), "Interactive in the deck: A slider setting the clock's share of the power")
         self.page.emulate_media(media="screen")
         self.assertTrue(self.page.is_visible("iframe.demo"))
 
@@ -1011,7 +1011,7 @@ class Viewer(BrowserCase):
         self.page.keyboard.press("h")
         self.page.wait_for_selector(".index")
         self.assertIn(self.hash(), ("", "#"))
-        self.assertEqual(self.page.inner_text("#crumb"), "Fixture wiki")
+        self.assertEqual(self.page.inner_text("#crumb"), "Fixture deck")
 
     def test_shift_h_and_l_walk_history(self):
         self.open("p=first-argument")

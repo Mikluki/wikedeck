@@ -1,11 +1,11 @@
 // ABOUTME: Link hints, as Vimium's: `fd` puts a short label from the home-row letters on the links and citations the reader can see (in the reader, and in the mentions pane when it is open), one per destination, the first in reading order, and on the summary line of each details fold in view (a note, Mentioned by); typing a label clicks the link or citation, or opens or closes the fold.
-// ABOUTME: Entry point: WIKI.hints.show() (keys.js on `fd`), .hide(), .isActive(); while shown it takes every key first, and Esc, a letter matching no label, a scroll or a route change removes it.
+// ABOUTME: Entry point: VIEWER.hints.show() (keys.js on `fd`), .hide(), .isActive(); while shown it takes every key first, and Esc, a letter matching no label, a scroll or a route change removes it.
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const frame = WIKI.frame;
+  const VIEWER = window.VIEWER;
+  const frame = VIEWER.frame;
   const el = frame.el;
-  const hints = (WIKI.hints = {});
+  const hints = (VIEWER.hints = {});
 
   const HINT_LETTERS = 'sadfjklewcmpgh';
   // Where labels go: the reader and the mentions pane; never the top line. The heading's `#` mark
@@ -79,7 +79,7 @@
     hints.hide();
     const found = [];
     // Presenting, only the canvas: the page under it is out of sight.
-    document.querySelectorAll(WIKI.present.isActive() ? '#present' : HINT_SCOPES).forEach((scope) => {
+    document.querySelectorAll(VIEWER.present.isActive() ? '#present' : HINT_SCOPES).forEach((scope) => {
       scope.querySelectorAll(HINTED_SELECTOR).forEach((hinted) => {
         const start = visibleStart(hinted);
         if (start) found.push({ hinted: hinted, start: start });

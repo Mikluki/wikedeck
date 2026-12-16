@@ -1,4 +1,4 @@
-# ABOUTME: The fit check of the real wiki (data/, not the fixture: it checks the content): every formula of every page must render (KaTeX), and every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table or code scrolling sideways, no formula wider than the slide, no scroller anywhere on it, a strip that is not cut), and every label of every diagram of the deck must fit its block, every quantity its arrow and every row caption its row, and the diagram the canvas. A failure names the page and the slide.
+# ABOUTME: The fit check of the real deck (data/, not the fixture: it checks the content): every formula of every page must render (KaTeX), and every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table or code scrolling sideways, no formula wider than the slide, no scroller anywhere on it, a strip that is not cut), and every label of every diagram of the deck must fit its block, every quantity its arrow and every row caption its row, and the diagram the canvas. A failure names the page and the slide.
 # ABOUTME: Entry point: `just slides-fit` (this check alone; `just slides-fit device rooftop-basis` limits it to those pages) or `just test-all` (with the rest of the browser suite).
 import os
 import unittest
@@ -8,7 +8,7 @@ import build
 from browser_case import BrowserCase
 
 # `just slides-fit <page id>...` passes the page ids here; none: every page.
-_PAGES = os.environ.get("WIKI_SLIDES_FIT_PAGES", "").split()
+_PAGES = os.environ.get("SLIDES_FIT_PAGES", "").split()
 
 # What does not fit on the slide on the canvas, as sentences; none when it fits.
 _SLIDE_OVERFLOW = """() => {
@@ -64,7 +64,7 @@ _LABEL_OVERFLOW = """() => {
 
 
 class SlidesFit(BrowserCase):
-    """The real wiki's slides and diagrams, each on the canvas."""
+    """The real deck's slides and diagrams, each on the canvas."""
 
     @classmethod
     def data_root(cls, root: Path) -> Path:
@@ -72,9 +72,9 @@ class SlidesFit(BrowserCase):
 
     def show(self, route):
         """Present `route` (page, slide) and wait until its canvas has settled."""
-        self.page.evaluate("(route) => WIKI.frame.go(route)", route)
+        self.page.evaluate("(route) => VIEWER.frame.go(route)", route)
         self.page.wait_for_function("(route) => { const canvas = document.querySelector('#present .present-canvas');"
-                                    " return canvas.dataset.settled && WIKI.frame.route.page === route.page && canvas.dataset.slide === String(route.slide); }",
+                                    " return canvas.dataset.settled && VIEWER.frame.route.page === route.page && canvas.dataset.slide === String(route.slide); }",
                                     arg=route)
 
     def test_every_slide_and_every_diagram_fits_the_canvas(self):
@@ -87,7 +87,7 @@ class SlidesFit(BrowserCase):
                 self.show({"page": page["id"], "slide": number})
                 slide_count += 1
                 problems += [f"{page['source']} slide {number}: {problem}" for problem in self.page.evaluate(_SLIDE_OVERFLOW)]
-        diagram_pages = [page_id for page_id in self.page.evaluate("WIKI.deck.path.filter((stop) => stop.slide === 'diagram').map((stop) => stop.page)")
+        diagram_pages = [page_id for page_id in self.page.evaluate("VIEWER.deck.path.filter((stop) => stop.slide === 'diagram').map((stop) => stop.page)")
                          if not _PAGES or page_id in _PAGES]
         for page_id in diagram_pages:
             self.show({"page": page_id, "slide": "diagram"})
@@ -103,7 +103,7 @@ class SlidesFit(BrowserCase):
         for page in self.graph["pages"]:
             if _PAGES and page["id"] not in _PAGES:
                 continue
-            self.page.evaluate("(pageId) => WIKI.frame.go({ page: pageId })", page["id"])
+            self.page.evaluate("(pageId) => VIEWER.frame.go({ page: pageId })", page["id"])
             self.page.wait_for_function("(pageId) => document.getElementById('page').dataset.page === pageId", arg=page["id"])
             source = (build.ROOT / page["source"]).read_text(encoding="utf-8").split("\n")
             for tex, message in self.page.evaluate("Array.from(document.querySelectorAll('#page .math-error')).map((error) => [error.textContent, error.title])"):

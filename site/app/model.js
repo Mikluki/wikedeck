@@ -1,9 +1,9 @@
 // ABOUTME: Indexes graph.json for the viewer: pages, kinds and refs by id, the deck as built, mentions both ways, headings, and the entries quick-open searches; knows nothing of the DOM.
-// ABOUTME: Entry point: WIKI.model.build(graph) once at boot, then WIKI.model.page(id), .mentions(pageId), .mentionedBy(pageId), .entries.pages and .entries.headings, .slug(text).
+// ABOUTME: Entry point: VIEWER.model.build(graph) once at boot, then VIEWER.model.page(id), .mentions(pageId), .mentionedBy(pageId), .entries.pages and .entries.headings, .slug(text).
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const model = (WIKI.model = {});
+  const VIEWER = window.VIEWER;
+  const model = (VIEWER.model = {});
 
   // Inline math as pandoc reads it, the build's rule too (tools/build.py INLINE_MATH): `$` opens
   // before a non-space and closes after one, never right before a digit; `\$` is a dollar sign.

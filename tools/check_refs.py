@@ -41,7 +41,7 @@ import build
 from bib import RefProblem, Refs, Bib
 
 _REFS = build.DATA / "refs.bib"
-_USER_AGENT = "wiki-check-refs/1 (python urllib)"
+_USER_AGENT = "deck-check-refs/1 (python urllib)"
 # Title similarity (0..1, after folding). At or above _SAME_TITLE two titles name one paper;
 # below _OTHER_PAPER a DOI's own title says it points at another paper; in between is
 # worth a look. Typesetting alone ("Li x CoO 2", "&") scores above _SAME_TITLE.

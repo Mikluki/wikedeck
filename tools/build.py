@@ -3,9 +3,9 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-# ABOUTME: Compiles the wiki's data/ tree (pages, schema, refs, figures, demos) into the one JSON file the viewer reads; any error and nothing is written.
-# ABOUTME: Entry point: `tools/build.py` (write site/data/), `--check` (validate only), `--bundle` (also dist/wiki.html, one file to send).
-"""Build the wiki.
+# ABOUTME: Compiles the data/ tree (pages, schema, refs, figures, demos) into the one JSON file the viewer reads; any error and nothing is written.
+# ABOUTME: Entry point: `tools/build.py` (write site/data/), `--check` (validate only), `--bundle` (also dist/deck.html, one file to send).
+"""Build the deck and its pages.
 
 Source (data/, the only thing an author edits):
 
@@ -57,7 +57,7 @@ FIGURES_DIR = "figures"
 SITE_FIGURES_DIR = "data/figures"
 DEMOS_DIR = "demos"
 SITE_DEMOS_DIR = "data/demos"
-BUNDLE_NAME = "wiki.html"
+BUNDLE_NAME = "deck.html"
 
 FRONT = re.compile(r"\A\+\+\+\n(.*?)\n\+\+\+\n?(.*)\Z", re.S)
 # A page or kind id: lower case, digits, `-` and `_` (an id keeps the name of a linked file's directory,
@@ -451,7 +451,7 @@ def check_notes(body: str, where: str, first_line: int, errors: Errors):
             continue
         alert = ALERT.match(quote.group(1))
         if alert and alert.group(1) != NOTE_ALERT:
-            errors.add(at, f"[!{alert.group(1)}] is not an alert type the wiki has; write [!{NOTE_ALERT}], or a plain > for a quotation")
+            errors.add(at, f"[!{alert.group(1)}] is not an alert type the pages have; write [!{NOTE_ALERT}], or a plain > for a quotation")
         elif alert:
             in_note = True
             if not alert.group(2).strip():
@@ -1109,7 +1109,7 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
         "number_sources": {key: schema.get("numbers", {}).get(key, "") for key in ("label", "question")}
                           | {"values": list(sources.values())},
         "pages": pages,
-        # The talk's map (data/deck.toml), or None: a wiki without one has no present mode.
+        # The talk's map (data/deck.toml), or None: without one there is no present mode.
         "deck": deck,
         "mentions": mentions,
         "refs": refs,
@@ -1197,7 +1197,7 @@ class Write:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build the wiki: data/ -> site/data/graph.json.")
+    parser = argparse.ArgumentParser(description="Build the deck and its pages: data/ -> site/data/graph.json.")
     parser.add_argument("--check", action="store_true", help="validate only, write nothing")
     parser.add_argument("--bundle", action="store_true", help=f"also write dist/{BUNDLE_NAME}, one self-contained file")
     args = parser.parse_args()

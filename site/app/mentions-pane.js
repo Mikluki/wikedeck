@@ -1,13 +1,13 @@
 // ABOUTME: The mentions pane: the current page and the pages one mention away (pages that mention it above, pages it mentions below), coloured by kind, joined by arcs whose dash and arrowheads show the direction; a click goes there.
-// ABOUTME: Entry point: WIKI.mentionsPane.mount(#mentions-pane, #mentions-divider, #layout) once; .toggle() (the `gm` keys and the pane's × button); the pane's open state and width are preferences (frame.prefs.mentionsOpen, .mentionsWidth).
+// ABOUTME: Entry point: VIEWER.mentionsPane.mount(#mentions-pane, #mentions-divider, #layout) once; .toggle() (the `gm` keys and the pane's × button); the pane's open state and width are preferences (frame.prefs.mentionsOpen, .mentionsWidth).
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const model = WIKI.model;
-  const frame = WIKI.frame;
+  const VIEWER = window.VIEWER;
+  const model = VIEWER.model;
+  const frame = VIEWER.frame;
   const el = frame.el;
   const svg = frame.svg;
-  const mentionsPane = (WIKI.mentionsPane = {});
+  const mentionsPane = (VIEWER.mentionsPane = {});
 
   // Row height in px, the dots' x, and the widest an arc bulges left of the dots.
   const ROW = 38;
@@ -77,7 +77,7 @@
 
   function rowElement(row) {
     if (row.type === 'label') return el('li', { class: 'mentions-row mentions-group', text: row.label });
-    const label = el('span', { class: 'mentions-title', html: WIKI.markdown.mathHtml(row.page.title) });
+    const label = el('span', { class: 'mentions-title', html: VIEWER.markdown.mathHtml(row.page.title) });
     const title = model.kindLabel(row.page.kind) + ': ' + model.plainText(model.unlinked(row.page.tagline));
     if (row.direction === 'self') return el('li', { class: 'mentions-row is-self', title: title }, label);
     return el('li', { class: 'mentions-row is-' + row.direction }, el('a', { href: frame.href({ page: row.page.id }), title: title }, label));

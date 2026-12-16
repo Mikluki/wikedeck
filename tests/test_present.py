@@ -1,12 +1,12 @@
-# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block, colours and a legend by group, quantities on the arrows, rows, a parent with no diagram, an equation its blocks answer, placeholders), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
+# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block, colours and a legend by group, quantities on the arrows, rows, a parent with no diagram, an equation its blocks answer, placeholders), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), page links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
 # ABOUTME: Entry point: `just test-all` (with the rest of the browser suite); under plain `just test` it skips.
 import unittest
 from pathlib import Path
 
 from browser_case import BrowserCase
-from wiki_fixture import PRESENT_OVERRIDES, tall_demo, write_data
+from site_fixture import PRESENT_OVERRIDES, tall_demo, write_data
 
-# The talk's path over the fixture's deck (wiki_fixture.PRESENT_OVERRIDES).
+# The talk's path over the fixture's deck (site_fixture.PRESENT_OVERRIDES).
 PATH = ["#p=first-argument&s=diagram", "#p=p-bit-array&s=1", "#p=p-bit-array&s=2", "#p=gibbs-sweep&s=diagram",
         "#p=clock-tree&s=1", "#p=open-question&s=reference"]
 DEMO_HEIGHT = 1200  # taller than the canvas, so it must scale down
@@ -581,7 +581,7 @@ class PresentPlaceholders(BrowserCase):
         self.press("Escape")
         self.assertEqual(self.hash(), PATH[0])
         self.present("p=gibbs-sweep&s=diagram")
-        self.page.evaluate("WIKI.frame.go({ page: 'gibbs-sweep', slide: 'reference' })")
+        self.page.evaluate("VIEWER.frame.go({ page: 'gibbs-sweep', slide: 'reference' })")
         self.settled()
         self.assertEqual(self.strip()["blocks"], ["Sweep*"])  # Array and Question, placeholders, are not in it
 

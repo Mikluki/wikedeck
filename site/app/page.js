@@ -1,15 +1,15 @@
 // ABOUTME: The reading view: renders the route's page (title, tagline, as of, numbers, body, references, mentioned by) or the derived index (title, tagline, as of), and the top line's crumb (kind :: title), then scrolls to the route's heading (opening the folds around it) or back to where the reader was.
 // ABOUTME: Its body's headings fold: each heading and what lies under it is a section.fold whose .fold-body hides (hidden="until-found", so find-in-page still reveals it); every render starts unfolded. Printing opens every fold, note and Mentioned by, and closes them again after.
-// ABOUTME: Entry point: WIKI.page.mount(reader, article, crumb) once; it follows the frame's 'route' event; WIKI.page.landing (the heading a jump is still on its way to), .isFolded(heading), .toggleFold(heading), .foldAll(heading), .unfoldAll(heading) for the keys.
+// ABOUTME: Entry point: VIEWER.page.mount(reader, article, crumb) once; it follows the frame's 'route' event; VIEWER.page.landing (the heading a jump is still on its way to), .isFolded(heading), .toggleFold(heading), .foldAll(heading), .unfoldAll(heading) for the keys.
 (function () {
   'use strict';
-  const WIKI = window.WIKI;
-  const model = WIKI.model;
-  const frame = WIKI.frame;
-  const markdown = WIKI.markdown;
+  const VIEWER = window.VIEWER;
+  const model = VIEWER.model;
+  const frame = VIEWER.frame;
+  const markdown = VIEWER.markdown;
   const el = frame.el;
   // The heading a jump is still on its way to (the figures above it decoding), or null.
-  const page = (WIKI.page = { landing: null });
+  const page = (VIEWER.page = { landing: null });
 
   let reader = null;
   let article = null;
@@ -38,7 +38,7 @@
     const count = model.pages.length;
     return [
       el('header', { class: 'page-head' }, [
-        el('h1', { text: model.meta.title || 'Wiki' }),
+        el('h1', { text: model.meta.title || 'Deck' }),
         el('p', { class: 'tagline', text: count + ' page' + (count === 1 ? '' : 's') + '. Press / to jump to a page, fs to a heading.' })
       ]),
       el('div', { class: 'index' }, sections)
@@ -107,7 +107,7 @@
   // deck's diagrams first, one band each, top to bottom, as its first slide (a click opens a block's
   // page).
   function pageBody(shown) {
-    const diagrams = WIKI.deck.root && WIKI.deck.root.page === shown.id ? deckDiagrams() : [];
+    const diagrams = VIEWER.deck.root && VIEWER.deck.root.page === shown.id ? deckDiagrams() : [];
     const parts = shown.slides.map((slideSource, index) =>
       (index || diagrams.length ? '<hr class="slide-break" data-slide="' + (index + 1) + '">' : '') + markdown.render(slideSource, shown));
     if ((shown.slides.length || diagrams.length) && shown.reference) parts.push('<div class="reference-break" role="separator">Reference</div>');
@@ -123,20 +123,20 @@
     // A click opens the block's page; a block with no page shows its diagram, the band below; with neither, the
     // page of its first block.
     const onPick = (block) => {
-      if (WIKI.deck.isPlaceholder(block)) return;
+      if (VIEWER.deck.isPlaceholder(block)) return;
       const band = block.page ? null : article.querySelector('.deck-band[data-block="' + CSS.escape(block.id) + '"]');
       if (band) band.scrollIntoView({ block: 'start', behavior: 'smooth' });
       else {
-        const first = WIKI.deck.firstStop(block);
-        const target = block.page || (first && WIKI.deck.nodeOf(first.page).page);
+        const first = VIEWER.deck.firstStop(block);
+        const target = block.page || (first && VIEWER.deck.nodeOf(first.page).page);
         if (target) frame.go({ page: target });
       }
     };
     const add = (node) => {
-      if (node.diagram) diagrams.push(el('div', { class: 'deck-band', 'data-block': node.id }, WIKI.deck.diagram(node, { title: WIKI.deck.diagramTitle(node), onPick: onPick })));
+      if (node.diagram) diagrams.push(el('div', { class: 'deck-band', 'data-block': node.id }, VIEWER.deck.diagram(node, { title: VIEWER.deck.diagramTitle(node), onPick: onPick })));
       node.blocks.forEach(add);
     };
-    add(WIKI.deck.root);
+    add(VIEWER.deck.root);
     return diagrams;
   }
 
@@ -268,14 +268,14 @@
   // ==== the top line's crumb ====
 
   // On a page "kind :: title", the kind a link to the index; on the index (or no such page) the
-  // wiki's title.
+  // deck's title.
   function showCrumb(shown) {
-    const wikiTitle = model.meta.title || 'Wiki';
+    const deckTitle = model.meta.title || 'Deck';
     frame.append(frame.clear(crumb), shown ? [
       el('a', { class: 'crumb-kind', href: frame.href({ page: null }), title: 'The index (gh)', text: model.kindLabel(shown.kind) }),
       el('span', { class: 'crumb-separator', 'aria-hidden': 'true', text: '::' }),
       mathSpan({ class: 'crumb-title' }, shown.title)
-    ] : el('span', { class: 'crumb-title', text: wikiTitle }));
+    ] : el('span', { class: 'crumb-title', text: deckTitle }));
   }
 
   // ==== where to look ====
@@ -318,7 +318,7 @@
       frame.clear(article);
       frame.append(article, pageId === null ? indexView() : shown ? pageView(shown) : missingView(pageId));
       article.dataset.page = pageId || '';
-      document.title = (shown ? model.plainText(shown.title) + ' · ' : '') + (model.meta.title || 'Wiki');
+      document.title = (shown ? model.plainText(shown.title) + ' · ' : '') + (model.meta.title || 'Deck');
       showCrumb(shown);
       shownPageId = pageId;
       reader.focus({ preventScroll: true });
@@ -334,7 +334,7 @@
   // ==== clicks inside the page ====
 
   function onClick(event) {
-    // A mouse click on a link within the wiki leaves the focus on the reader, not the link: no
+    // A mouse click on a link between pages leaves the focus on the reader, not the link: no
     // focus ring on it once a key is pressed (a link reached by Tab and Enter keeps its focus).
     if (event.detail > 0 && event.target.closest('a[href^="#"]')) reader.focus({ preventScroll: true });
     const anchor = event.target.closest('a.anchor');
