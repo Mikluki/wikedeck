@@ -1,4 +1,4 @@
-# ABOUTME: Unit tests of tools/build.py on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures, demos), every error it must fail on, the site it writes (with the repo root, figures and demos) and the bundle (without the root, demos inlined); also serve.py's URL and detached browser opener and check_refs's offline checks.
+# ABOUTME: Unit tests of tools/build.py on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures, demos), every error it must fail on, the site it writes (with the repo root, figures and demos) and the bundle (without the root, demos inlined); also serve.py's rebuild (the build code as on disk, a broken build.py an error), URL and detached browser opener and check_refs's offline checks.
 # ABOUTME: Entry point: `PYTHONPATH=tools python3 -m unittest discover -s tests`; never reads or writes the real data/ or site/data/.
 import json
 import re
@@ -640,6 +640,40 @@ class Writes(unittest.TestCase):
 
 
 class Serve(unittest.TestCase):
+    def deck_copy(self) -> Path:
+        """A temp repo: a copy of tools/, the fixture data/ and the stylesheet tokens the build reads."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        shutil.copytree(build.ROOT / "tools", root / "tools", ignore=shutil.ignore_patterns("__pycache__"))
+        write_data(root)
+        (root / "site" / "style").mkdir(parents=True)
+        shutil.copyfile(build.TOKENS_CSS, root / "site" / "style" / "tokens.css")
+        return root
+
+    def test_a_rebuild_runs_the_build_code_as_it_is_on_disk_now(self):
+        root = self.deck_copy()
+        graph, errors = serve.rebuild(root)
+        self.assertEqual(errors, [])
+        self.assertEqual(graph["meta"]["counts"]["pages"], 6)
+        build_py = root / "tools" / "build.py"
+        ending = "    graph.demo_sources = demo_sources\n    return graph, errors\n"
+        source = build_py.read_text(encoding="utf-8")
+        self.assertIn(ending, source)
+        build_py.write_text(source.replace(ending, '    errors.add("data", "a rule added while serving")\n' + ending), encoding="utf-8")
+        graph, errors = serve.rebuild(root)
+        self.assertIsNone(graph)
+        self.assertEqual(errors, ["data: a rule added while serving"])
+        self.assertEqual(serve.last_good(root / "site")["meta"]["counts"]["pages"], 6)  # the last good build stays
+
+    def test_a_build_py_that_does_not_parse_is_a_build_error(self):
+        root = self.deck_copy()
+        (root / "tools" / "build.py").write_text("def build(:\n", encoding="utf-8")
+        graph, errors = serve.rebuild(root)
+        self.assertIsNone(graph)
+        self.assertEqual(errors[0], "build crashed:")
+        self.assertTrue(any("SyntaxError" in line for line in errors), errors)
+
     def test_hash_for(self):
         graph = {"pages": [{"id": "berkeley-pass"}]}
         self.assertEqual(serve.hash_for("berkeley-pass", graph), "p=berkeley-pass")

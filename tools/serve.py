@@ -13,9 +13,13 @@ file's stem is the id). Anything with an `=` in it is a URL hash passed through:
 `tools/serve.py 'p=berkeley-pass&h=the-single-chip'`. No argument opens the index.
 
 Every request for data/graph.js or data/graph.json runs the build first, so editing a page
-file and refreshing the browser shows the change. A build error does not stop the server:
-graph.js then sets `window.GRAPH_ERRORS` and keeps the last good graph, and the viewer
-shows the errors over it.
+file and refreshing the browser shows the change. The build runs as build.py in a fresh Python
+process each time, so an edit to the build code itself (build.py or a module it imports) also
+shows on the next reload; importing it once and reloading the module in place would miss the
+modules it imports and keep their module-level state. The fresh process costs some tens of
+milliseconds per reload. A build error, a crash of the build, or a build.py that does not even
+parse does not stop the server: graph.js then sets `window.GRAPH_ERRORS` and keeps the last
+good graph, and the viewer shows the errors over it.
 
 Binds 127.0.0.1 and serves GET only, so nothing on the network can reach it.
 """
@@ -30,33 +34,31 @@ import socketserver
 import subprocess
 import sys
 import threading
-import traceback
 import webbrowser
 
-import build
-
-SITE = build.SITE
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SITE = ROOT / "site"
 GRAPH_ROUTES = ("/data/graph.js", "/data/graph.json")
 
 # Builds write site/data/; two reloads at once must not interleave their writes.
 BUILD_LOCK = threading.Lock()
 
 
-def rebuild() -> tuple[dict | None, list[str]]:
-    """Run the build; on success write site/data/ and return the graph, else the errors."""
+def rebuild(root: pathlib.Path = ROOT) -> tuple[dict | None, list[str]]:
+    """Run root's tools/build.py as on disk now; on success it writes site/data/ and this returns the graph, else the errors."""
     with BUILD_LOCK:
-        try:
-            graph, errors = build.build()
-        except Exception:  # a crash in the build is reported like any other build error
-            return None, ["build crashed:", *traceback.format_exc().splitlines()]
-        if errors:
-            return None, list(errors)
-        build.Write.site(graph)
-        return graph, []
+        run = subprocess.run([sys.executable, str(root / "tools" / "build.py")], capture_output=True, text=True)
+        if run.returncode == 0:
+            graph = last_good(root / "site")
+            return (graph, []) if graph is not None else (None, ["the build passed but wrote no readable site/data/graph.json"])
+        lines = run.stderr.splitlines()
+        errors = [line.removeprefix("error: ") for line in lines if line.startswith("error: ")]
+        # No error lines: build.py crashed or does not parse, and stderr is its traceback.
+        return None, errors or ["build crashed:", *lines]
 
 
-def last_good() -> dict | None:
-    path = SITE / "data" / "graph.json"
+def last_good(site_root: pathlib.Path = SITE) -> dict | None:
+    path = site_root / "data" / "graph.json"
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
