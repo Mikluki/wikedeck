@@ -8,7 +8,7 @@ which. The page is the main thing; the mentions pane sits at the side.
 
 ```
 data/                     the content; the only thing an author edits
-  schema.toml             [meta] title, the kinds (label, colour) and the number sources
+  schema.toml             [meta] title and landing page, the kinds (label, colour) and the number sources
   refs.bib                paper registry, BibTeX; the entry key is the id a page cites
   pages/<kind>/<id>.md    one page per file; the directory is its kind, the file name its id;
                           or a symlink to another repository's file (pages/research/, pages/repro/; "Linked pages")
@@ -26,7 +26,8 @@ tests/                    unit tests of the build, browser tests of the viewer, 
 dist/                     wiki.html, one self-contained file (build.py --bundle)
 ```
 
-`site/index.html` opens straight from disk after a build (it loads `data/graph.js`).
+`site/index.html` opens straight from disk after a build (it loads `data/graph.js`), on the
+`[meta] landing` page if the schema names one.
 Python 3.11+, standard library only; no npm, no bundler.
 
 ## Commands
@@ -126,7 +127,8 @@ Markdown (GitHub-flavoured: tables, lists, code fences, emphasis) after the fron
   `µm$^2$`. A product of numbers is text with ×, `16 × 16`; `$\times$` only inside a formula.
   A `$` that opens no formula, a `^` or a subscript `_` (`J_ij`) outside math, a Unicode
   superscript or subscript (`n²`, `J₁₂`) outside math, or an `x` between numbers (`2 x 2`)
-  outside math and code fails the build; put a `snake_case` name in a code span.
+  outside math and code fails the build; put a `snake_case` name in a code span. A formula that opens
+  with a script, `K$^{-1}$`, never wraps away from the word right before it.
 - **Notes.** An aside the reader can fold: a blockquote whose first line opens with `[!NOTE]`
   and holds its one-line summary (required), always visible; the `>` lines under it are the
   body, which may hold prose, a figure, a table or display math.
@@ -141,7 +143,7 @@ Markdown (GitHub-flavoured: tables, lists, code fences, emphasis) after the fron
   place; an italic paragraph right under it is its caption. In a note, a demo folds the note.
   The viewer runs the file in an iframe sandboxed to scripts only (it cannot reach the wiki's page
   or storage), as wide as the column. While a demo has the focus the wiki's keys do nothing; a
-  click on the page outside it gives them back. A missing file fails the build, as does breaking
+  click on the page outside it, or Tab past its last control, gives them back. A missing file fails the build, as does breaking
   the rules below. The demo file:
   - is one HTML file holding everything it uses: scripts and styles inline, images as `data:` URIs
     or inline SVG. An attribute `src="…"` or `href="…"`, a CSS `url(…)` or an `@import` naming
@@ -190,7 +192,8 @@ is a note too and shows as plain text.
 
 ## Kinds and number sources
 
-`data/schema.toml` declares `[meta] title` (the index's heading, and the top line's there), each `[[kind]]` (`id`, `label`,
+`data/schema.toml` declares `[meta] title` (the index's heading, and the top line's there), optional `[meta] landing` (a
+page id: the page shown when the address names none, as when `dist/wiki.html` is opened; the index is then at `#index`), each `[[kind]]` (`id`, `label`,
 `colour`, optional `blurb` and `pinned`: page ids listed first in the kind, set apart by a rule) and the `[numbers]` sources (`id`, `label`, `blurb`, optional `requires`: `"ref"` or `"page"`, the key every number of that source must carry). A kind only
 groups the index and colours the mentions pane and links; its `colour` names a token in
 `site/style/tokens.css`, which the build checks. Adding a kind
@@ -215,3 +218,6 @@ text size, theme and the mentions pane's state are kept in localStorage, not in 
 Plain scripts under `site/app/`, loaded in order by `index.html`, each using only those before
 it, all under `window.WIKI`. `model.js` repeats build.py's slug rule in JS; a browser test
 checks the two match. `tools/build.py` defines graph.json, the viewer's only input.
+
+`just test` runs the build tests and skips the browser tests; `just test-all` runs both with the
+Playwright version its recipe pins, and fails, rather than skips, when the browser suite cannot run.
