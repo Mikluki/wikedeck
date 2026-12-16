@@ -1,4 +1,4 @@
-// ABOUTME: The view state and what every layer above shares: the route (page and heading) in the URL hash, the reader's preferences (text size, mentions pane) in localStorage, an event bus, and the DOM builder.
+// ABOUTME: The view state and what every layer above shares: the route (page and heading) in the URL hash (an empty hash opens [meta] landing), the reader's preferences (text size, mentions pane) in localStorage, an event bus, and the DOM builder.
 // ABOUTME: Entry point: WIKI.frame.init() at boot; .go(route, options), .href(route), .route, .prefs, .setPref(name, value), .on(event, handler), .el(tag, attrs, children), .copyToClipboard(copiedText, copiedMessage, refusedMessage).
 (function () {
   'use strict';
@@ -70,7 +70,8 @@
   }
 
   frame.href = function (route) {
-    if (!route || !route.page) return '#';
+    // The index: the bare address, or `#index` when the bare address opens a landing page (init).
+    if (!route || !route.page) return WIKI.model.meta.landing ? '#index' : '#';
     return '#p=' + encodeURIComponent(route.page) + (route.heading ? '&h=' + encodeURIComponent(route.heading) : '');
   };
   frame.absoluteHref = (route) => location.href.replace(/#.*$/, '') + frame.href(route);
@@ -212,8 +213,8 @@
   frame.init = function () {
     loadPrefs();
     frame.route = parseHash(location.hash);
-    // Opened with no page in the address (the bare file, the bundle): schema.toml's [meta] landing page, named in the
-    // address so a reload stays there. The index stays one `gh` or crumb click away.
+    // Opened with nothing in the address (the bare file, the bundle): schema.toml's [meta] landing page, named in the
+    // address so a reload stays there. The index is then `#index` (frame.href), one `gh` or crumb click away.
     const landing = WIKI.model.meta.landing;
     if (!location.hash.replace(/^#/, '') && landing && WIKI.model.page(landing)) {
       frame.route = { page: landing, heading: null };

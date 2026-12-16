@@ -876,6 +876,9 @@ class Viewer(unittest.TestCase):
         self.assertEqual(self.hash(), "#p=first-argument")
         self.page.keyboard.type("gh")
         self.page.wait_for_selector(".index")
+        self.assertEqual(self.hash(), "#index")  # the index keeps an address of its own
+        self.open("index")
+        self.assertEqual(self.page.locator(".index").count(), 1)
         self.open("p=gibbs-sweep")  # a named page is shown as named
         self.assertEqual(self.page.inner_text(".page-head h1"), "Gibbs sweep")
         self.open(base=self.bundle)
