@@ -74,6 +74,16 @@
   --danger-bg: #fdf0ef;
   /* What a raster figure sits on in dark mode, so a paper's white figure keeps its own background. */
   --figure-plate: #ffffff;
+
+  /* The terms of a term card (markdown.js), in the order a card hands them out: each is text, so each holds
+     4.5:1 against --bg, --surface and --surface-2 in its theme (a build test checks it); blue comes late, as
+     links are blue. */
+  --term-1: #b4461b;
+  --term-2: #6a3fb5;
+  --term-3: #0b7a3e;
+  --term-4: #1c5cab;
+  --term-5: #8a6100;
+  --term-6: #a8326e;
 }
 
 /* Dark on screen only: paper prints light. */
@@ -109,5 +119,11 @@
     --danger-bg: #3a2638;
     --measured-ink: #c3e88d;
     --figure-plate: #f4f3ef;
+    --term-1: #ff966c;
+    --term-2: #c099ff;
+    --term-3: #c3e88d;
+    --term-4: #82aaff;
+    --term-5: #ffc777;
+    --term-6: #fca7ea;
   }
 }

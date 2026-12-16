@@ -234,6 +234,8 @@ class Slides:
         self.slide_of_line: dict[int, int] = {}
         # The body with each marker line blanked, so a heading check reads no `---` as a setext underline.
         self.unmarked = body
+        # Body line numbers of the markers, where one slide (or the reference part) ends and the next starts.
+        self.break_lines: set[int] = set()
         lines = body.split("\n")
         breaks = [(number, line) for number, line, in_fence in prose_lines(body) if not in_fence and BREAK_LIKE.match(line)]
         for number, line in breaks:
@@ -242,6 +244,7 @@ class Slides:
                            f"{line!r} looks like a slide marker: a line of exactly {SLIDE_BREAK} separates two slides, "
                            f"exactly {REFERENCE_BREAK} starts the reference part")
         breaks = [(number, line) for number, line in breaks if line in (SLIDE_BREAK, REFERENCE_BREAK)]
+        self.break_lines = {number for number, _ in breaks}
         if not breaks:
             return
         reference_at = None
@@ -277,6 +280,152 @@ class Slides:
         self.unmarked = "\n".join("" if number in marker_lines else line for number, line in enumerate(lines, 1))
 
 
+# ==== term cards ====
+
+# A term card: a display equation `$$…$$` on lines of its own whose terms are wrapped `\term{key}{…}`, then, directly
+# under it (at most one blank line between), a legend: a list whose every item opens with `{key}` or `{key: TeX}`
+# and goes on with the term's meaning. The viewer draws the two as one card, each term and its legend row in one
+# colour of the palette (tokens.css --term-1 … --term-6), given by order of first appearance in the equation, then by
+# the legend's order for a key with a symbol of its own. After a card, inline math on the same slide (or in the same
+# reference part) may colour a term again with `\term{key}{…}`, one of that card's keys.
+TERM = re.compile(r"\\term(?![A-Za-z])")
+TERM_HEAD = re.compile(r"\\term\{([A-Za-z][A-Za-z0-9_-]*)\}\{")
+TERM_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
+TERM_COLOURS = 6
+DISPLAY_OPEN = re.compile(r"^ {0,3}\$\$")
+LEGEND_ITEM = re.compile(r"^ {0,3}[-*+][ \t]+(\{.*)$")
+LIST_ITEM_START = re.compile(r"^ {0,3}[-*+][ \t]+")
+# A legend item's head, `{key}` or `{key: TeX}` with braces nested up to three deep, for the notation check to read past.
+LEGEND_HEAD = re.compile(r"^ {0,3}[-*+][ \t]+\{(?:[^{}\n]|\{(?:[^{}\n]|\{[^{}\n]*\})*\})*\}", re.M)
+
+
+class TermCards:
+    """The term cards of a page body, checked: every `\\term` in a card's equation has a legend row, every legend row a
+    term or a symbol of its own, at most TERM_COLOURS keys a card, and any other `\\term` follows a card on its slide."""
+
+    @staticmethod
+    def braced(text: str, start: int) -> int:
+        """The index just past the `}` closing the group whose `{` is at `start`, or -1 if it never closes."""
+        depth = 0
+        for index in range(start, len(text)):
+            if text[index] == "{" and (index == 0 or text[index - 1] != "\\"):
+                depth += 1
+            elif text[index] == "}" and text[index - 1] != "\\":
+                depth -= 1
+                if depth == 0:
+                    return index + 1
+        return -1
+
+    @staticmethod
+    def term_keys(tex: str, at: str, errors: Errors) -> list[str]:
+        """The keys of the `\\term{key}{…}` in `tex`, in order, each once; a malformed one reported."""
+        keys = []
+        for found in TERM.finditer(tex):
+            head = TERM_HEAD.match(tex, found.start())
+            if not head or TermCards.braced(tex, head.end() - 1) < 0:
+                errors.add(at, f"{tex[found.start():found.start() + 30]!r}: write a term as \\term{{key}}{{TeX}}, the key a word")
+                continue
+            if head.group(1) not in keys:
+                keys.append(head.group(1))
+        return keys
+
+    @staticmethod
+    def legend_row(item: str, at: str, errors: Errors) -> tuple[str, str | None] | None:
+        """A legend item's key and its own symbol (or None), from the text after its list mark."""
+        end = TermCards.braced(item, 0)
+        if end < 0:
+            errors.add(at, f"legend item {item!r}: its {{key}} never closes")
+            return None
+        key, colon, symbol = item[1:end - 1].partition(":")
+        key = key.strip()
+        if not TERM_KEY.fullmatch(key):
+            errors.add(at, f"legend item {item!r}: {{{key}}} is not a key; write {{key}} or {{key: TeX}}, the key a word")
+            return None
+        if colon and not symbol.strip():
+            errors.add(at, f"legend item {item!r}: {{{key}:}} names no symbol; write {{{key}}} to show the term's own TeX")
+        return key, symbol.strip() if colon else None
+
+    @staticmethod
+    def check(body: str, break_lines: set[int], where: str, first_line: int, errors: Errors):
+        lines = without_code(body).split("\n")
+        card_keys: set[str] = set()  # the keys of the last card on this slide (or in the reference part)
+        index = 0
+        while index < len(lines):
+            number = index + 1
+            at = f"{where}:{number + first_line - 1}"
+            if number in break_lines:
+                card_keys = set()
+                index += 1
+                continue
+            if DISPLAY_OPEN.match(lines[index]):
+                start = index
+                text = lines[index].strip()[2:]
+                while "$$" not in text and index + 1 < len(lines):
+                    index += 1
+                    text += "\n" + lines[index]
+                tex = text.split("$$", 1)[0]
+                after = index + 1
+                if after < len(lines) and not lines[after].strip() and after + 1 < len(lines) and LEGEND_ITEM.match(lines[after + 1]):
+                    after += 1
+                legend = []  # (line index, item text)
+                while after < len(lines) and LEGEND_ITEM.match(lines[after]):
+                    legend.append((after, LEGEND_ITEM.match(lines[after]).group(1)))
+                    after += 1
+                    while after < len(lines) and lines[after][:1] in (" ", "\t") and lines[after].strip() and not LIST_ITEM_START.match(lines[after]):
+                        after += 1
+                if legend and after < len(lines) and LIST_ITEM_START.match(lines[after]):
+                    errors.add(f"{where}:{after + first_line}", "every item of a legend opens with {key} or {key: TeX}")
+                if legend or TERM.search(tex):
+                    card_keys = TermCards.card(tex, legend, f"{where}:{start + first_line}", where, first_line, errors)
+                    index = after
+                    continue
+                index = start  # an equation that is no card: its \term, if any, is read as a reuse below
+                lines_text = text
+                TermCards.reuses(lines_text, card_keys, at, errors)
+                index = index + lines_text.count("\n") + 1
+                continue
+            TermCards.reuses(LEGEND_HEAD.sub(" ", lines[index]), card_keys, at, errors)
+            index += 1
+
+    @staticmethod
+    def card(tex: str, legend: list, at: str, where: str, first_line: int, errors: Errors) -> set[str]:
+        keys = TermCards.term_keys(tex, at, errors)
+        rows = {}
+        for line_index, item in legend:
+            row = TermCards.legend_row(item, f"{where}:{line_index + first_line}", errors)
+            if row is None:
+                continue
+            key, symbol = row
+            if key in rows:
+                errors.add(f"{where}:{line_index + first_line}", f"legend row {{{key}}} twice; one row a term")
+            rows[key] = symbol
+            if key not in keys and symbol is None:
+                errors.add(f"{where}:{line_index + first_line}", f"legend row {{{key}}}: no \\term{{{key}}}{{…}} in the equation above "
+                                                                f"and no symbol of its own; write {{{key}: TeX}}, or wrap the term")
+        if not legend:
+            errors.add(at, f"\\term{{{keys[0] if keys else '…'}}}: a term outside a card; put a legend under the equation, "
+                           "a list whose items open with {key}")
+        for key in keys:
+            if legend and key not in rows:
+                errors.add(at, f"\\term{{{key}}} has no legend row: add - {{{key}}} <its meaning> under the equation")
+        colours = list(dict.fromkeys(keys + list(rows)))
+        if len(colours) > TERM_COLOURS:
+            errors.add(at, f"a card colours {len(colours)} terms ({listed(colours)}); the palette has {TERM_COLOURS}")
+        return set(colours)
+
+    @staticmethod
+    def reuses(text: str, card_keys: set[str], at: str, errors: Errors):
+        """A `\\term` outside a card's equation names a key of the last card above it on the slide."""
+        for found in TERM.finditer(text):
+            head = TERM_HEAD.match(text, found.start())
+            key = head.group(1) if head else None
+            if key is None:
+                errors.add(at, f"{text[found.start():found.start() + 30]!r}: write a term as \\term{{key}}{{TeX}}, the key a word")
+            elif key not in card_keys:
+                errors.add(at, f"\\term{{{key}}} outside a card: a term is coloured in a card's equation, or after a card on "
+                               f"the same slide with one of its keys ({listed(sorted(card_keys))})")
+
+
 def check_notes(body: str, where: str, first_line: int, errors: Errors):
     """A note is `> [!NOTE] summary` then `>` body lines: the summary is required, NOTE is the only
     alert type, and a note holds no heading (its anchor would sit in a fold the heading folds ignore)."""
@@ -305,7 +454,7 @@ class Notation:
     """Every ^, subscript `_`, Unicode superscript or subscript and $ sits inside $…$ math, and a
     product of numbers is written with ×, not x; code, links, citations and URLs are read past."""
 
-    PROSE_SKIPS = (DISPLAY_MATH, INLINE_MATH, LINK_LIKE, REF_CITE, URL, LINK_TARGET)
+    PROSE_SKIPS = (DISPLAY_MATH, INLINE_MATH, LINK_LIKE, REF_CITE, URL, LINK_TARGET, LEGEND_HEAD)
     PLAIN_SKIPS = (INLINE_MATH, LINK_LIKE, REF_CITE, URL)
 
     @staticmethod
@@ -485,6 +634,7 @@ def compile_page(raw: dict, kinds: dict, sources: dict, errors: Errors) -> dict:
     Notation.markdown(raw["body"], where, "body", errors)
     cut = Slides(raw["body"], where, raw["body_line"], errors)
     check_notes(cut.unmarked, where, raw["body_line"], errors)
+    TermCards.check(raw["body"], cut.break_lines, where, raw["body_line"], errors)
     return {
         "id": raw["id"],
         "kind": raw["kind"],

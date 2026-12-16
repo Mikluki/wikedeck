@@ -1,6 +1,7 @@
 # ABOUTME: Unit tests of tools/build.py on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures, demos), every error it must fail on, the site it writes (with the repo root, figures and demos) and the bundle (without the root, demos inlined); also serve.py's URL and detached browser opener and check_refs's offline checks.
 # ABOUTME: Entry point: `PYTHONPATH=tools python3 -m unittest discover -s tests`; never reads or writes the real data/ or site/data/.
 import json
+import re
 import shutil
 import tempfile
 import subprocess
@@ -220,6 +221,76 @@ class Deck(_Fixture):
         self.assertFails(deck('diagram = "Fixture chain"', 'title = "Fixture chain"'), "unknown key 'title'", "needs diagram")
         self.assertFails({"deck.toml": 'page = "first-argument"\ndiagram = "Chain"\n'}, "needs [[blocks]]")
         self.assertFails({"deck.toml": "page = \n"}, "data/deck.toml", "not valid TOML")
+
+
+CARD = """$$-\\nabla\\cdot(\\term{lateral}{K\\nabla T})+\\term{sink}{\\mathcal Y_{\\rm sub}T}=\\term{source}{p}$$
+
+- {lateral} heat carried sideways along the sheet
+- {sink: \\mathcal Y_{\\rm sub}} heat drained into the substrate,
+  per kelvin
+- {source} the absorbed power
+
+Then $\\term{sink}{\\mathcal Y_{\\rm sub}}$ sets the depth.
+"""
+
+
+class TermCards(_Fixture):
+    """A display equation with `\\term{key}{…}` and a legend of `{key}` items under it."""
+
+    def card_page(self, body):
+        return {"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', body)}
+
+    def test_a_card_and_a_reuse_after_it_pass(self):
+        _, errors = self.build(self.card_page(CARD))
+        self.assertEqual(list(errors), [])
+        # one blank line between equation and legend, or none
+        _, errors = self.build(self.card_page(CARD.replace("$$\n\n- {lateral}", "$$\n- {lateral}")))
+        self.assertEqual(list(errors), [])
+
+    def test_a_legend_row_may_carry_a_symbol_for_a_term_the_equation_lacks(self):
+        _, errors = self.build(self.card_page(CARD.replace("- {source} the absorbed power", "- {source} the absorbed power\n- {depth: 1/k} how deep")))
+        self.assertEqual(list(errors), [])
+
+    def test_card_errors(self):
+        self.assertFails(self.card_page(CARD.replace("- {source} the absorbed power", "- {source} the absorbed power\n- {depth} how deep")),
+                         "open-question.md:11", "legend row {depth}: no \\term{depth}{…} in the equation above and no symbol of its own")
+        self.assertFails(self.card_page(CARD.replace("- {source} the absorbed power\n", "")),
+                         "open-question.md:5", "\\term{source} has no legend row")
+        self.assertFails(self.card_page("$$\\term{lateral}{K}$$\n\nText.\n"), "\\term{lateral}: a term outside a card")
+        self.assertFails(self.card_page("Before $\\term{sink}{Y}$ any card.\n\n" + CARD), "open-question.md:5",
+                         "\\term{sink} outside a card")
+        self.assertFails(self.card_page(CARD.replace("Then $", "---\n\nThen $")), "\\term{sink} outside a card")  # another slide
+        self.assertFails(self.card_page(CARD.replace("Then $\\term{sink}", "Then $\\term{depth}")), "\\term{depth} outside a card")
+        many = "$$" + "+".join(f"\\term{{t{index}}}{{x_{index}}}" for index in range(7)) + "$$\n\n" + "".join(f"- {{t{index}}} term {index}\n" for index in range(7))
+        self.assertFails(self.card_page(many), "a card colours 7 terms")
+        self.assertFails(self.card_page(CARD.replace("- {source} the absorbed power", "- {source} the absorbed power\n- the last, with no key")),
+                         "every item of a legend opens with {key}")
+        self.assertFails(self.card_page(CARD.replace("\\term{source}{p}", "\\term{source}p")), "write a term as \\term{key}{TeX}")
+        self.assertFails(self.card_page(CARD.replace("- {lateral}", "- {lateral sheet}")), "{lateral sheet} is not a key")
+
+    def test_every_term_colour_reads_on_every_background_of_both_themes(self):
+        css = build.TOKENS_CSS.read_text(encoding="utf-8")
+        light = dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-f]{6})", css.split("@media screen")[0]))
+        dark = dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-f]{6})", css.split(':root[data-theme="dark"]')[1]))
+
+        def luminance(colour):
+            channels = [int(colour[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+            linear = [channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4 for channel in channels]
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+        def contrast(first, second):
+            brighter, darker = sorted((luminance(first), luminance(second)), reverse=True)
+            return (brighter + 0.05) / (darker + 0.05)
+
+        for theme, tokens in (("light", light), ("dark", dark)):
+            for index in range(1, build.TERM_COLOURS + 1):
+                for background in ("bg", "surface", "surface-2"):
+                    ratio = contrast(tokens[f"term-{index}"], tokens[background])
+                    self.assertGreaterEqual(ratio, 4.5, f"{theme} --term-{index} on --{background}: {ratio:.2f}")
+
+    def test_term_inside_code_is_text(self):
+        _, errors = self.build(self.card_page("Write `\\term{key}{x}` in a card.\n"))
+        self.assertEqual(list(errors), [])
 
 
 class Fails(_Fixture):
