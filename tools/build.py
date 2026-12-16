@@ -10,6 +10,7 @@
 Source (data/, the only thing an author edits):
 
     schema.toml              [meta] title and landing page, the kinds (label, colour token) and the number sources
+    deck.toml                optional: the talk's map, a tree of blocks (label, page) that present mode draws and walks
     refs.bib                 reference registry, BibTeX: the key is the id a page cites
     pages/<kind>/<id>.md     one page per file: TOML front matter between `+++` lines, then Markdown;
                              or a symlink to such a file in another repository (a linked page)
@@ -20,7 +21,8 @@ Source (data/, the only thing an author edits):
 
 Output (site/data/, never edited by hand):
 
-    graph.json   every page, its headings, the mentions between pages, the refs; the viewer's only input
+    graph.json   every page (its slides and reference part), its headings, the mentions between pages, the refs, the
+                 deck; the viewer's only input
     graph.js     the same as `window.GRAPH = ...`, so site/index.html opens from file://
     figures/     the figures the pages show, by file name
     demos/       the demos the pages embed, by file name
@@ -662,6 +664,89 @@ def page_demos(page: dict, data_root: Path, linked_dir: Path | None, errors: Err
     return pairs
 
 
+# ==== the deck ====
+
+# data/deck.toml, the talk's map: a root (`page`, `diagram`, `blocks`) and, under it, blocks, each `label` and
+# `page`, with `blocks` of its own under a `diagram` name, or `returns` on the last block of a list.
+DECK_FILE = "deck.toml"
+DECK_ROOT_KEYS = ("page", "diagram", "blocks")
+DECK_BLOCK_KEYS = ("label", "page", "diagram", "blocks", "returns")
+DECK_LABEL_MAX_WORDS = 3
+
+
+def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dict:
+    """The deck as graph.json carries it: {page, diagram, blocks: [{label, page, diagram, returns, blocks}]}.
+
+    A page named twice fails, since the talk's path would pass it twice. A page that is missing, or that has no
+    slides yet, is a note: present mode shows its reference part (or says the page is missing) in its place.
+    """
+    seen = {}
+
+    def named_page(entry: dict, at: str) -> str:
+        page_id = entry.get("page")
+        if not isinstance(page_id, str) or not page_id:
+            errors.add(where, f"{at}: needs page = \"<page id>\"")
+            return ""
+        if page_id in seen:
+            errors.add(where, f"{at}: page {page_id!r} is in the deck already ({seen[page_id]}); the talk passes each page once")
+        seen.setdefault(page_id, at)
+        if page_id not in pages_by_id:
+            errors.notes.append(f"{where}: {at}: page {page_id!r} is not a page; present mode shows it as missing")
+        return page_id
+
+    def blocks_of(entry: dict, at: str) -> list[dict]:
+        listed_blocks = entry.get("blocks", [])
+        if not isinstance(listed_blocks, list) or not all(isinstance(block, dict) for block in listed_blocks):
+            errors.add(where, f"{at}: blocks must be a list of tables, [[blocks]]")
+            return []
+        kept = []
+        for index, block in enumerate(listed_blocks):
+            label = block.get("label")
+            block_at = f"block {label!r}" if isinstance(label, str) and label.strip() else f"block {index + 1} under {at}"
+            for key in block:
+                if key not in DECK_BLOCK_KEYS:
+                    errors.add(where, f"{block_at}: unknown key {key!r} (allowed: {listed(DECK_BLOCK_KEYS)})")
+            if not isinstance(label, str) or not label.strip():
+                errors.add(where, f"{block_at}: needs label = \"<two or three words>\"")
+                label = ""
+            elif len(label.split()) > DECK_LABEL_MAX_WORDS or "\n" in label:
+                errors.add(where, f"{block_at}: a label is at most {DECK_LABEL_MAX_WORDS} words on one line, never a sentence")
+            page_id = named_page(block, block_at)
+            page = pages_by_id.get(page_id)
+            if page is not None and not page["slides"]:
+                shown_instead = "only its diagram" if block.get("blocks") else "its reference part"
+                errors.notes.append(f"{where}: {block_at}: page {page_id!r} has no slides yet; present mode shows {shown_instead}")
+            returns = block.get("returns", False)
+            if not isinstance(returns, bool):
+                errors.add(where, f"{block_at}: returns = {returns!r} must be true or false")
+                returns = False
+            if returns and (index != len(listed_blocks) - 1 or index < 2):
+                errors.add(where, f"{block_at}: returns = true only on the last block of a list of three or more: "
+                                  "it closes the loop from the last block before it back to the first")
+            children = blocks_of(block, block_at) if "blocks" in block else []
+            diagram = block.get("diagram")
+            if children and (not isinstance(diagram, str) or not diagram.strip()):
+                errors.add(where, f"{block_at}: a block with blocks needs diagram = \"<the name of their diagram>\"")
+            if "diagram" in block and not children:
+                errors.add(where, f"{block_at}: diagram names the diagram of the block's blocks, and it has none")
+            if "blocks" in block and not children and isinstance(block["blocks"], list):
+                errors.add(where, f"{block_at}: blocks is empty")
+            kept.append({"label": label.strip(), "page": page_id, "diagram": diagram.strip() if children and isinstance(diagram, str) else None,
+                         "returns": returns, "blocks": children})
+        return kept
+
+    for key in deck:
+        if key not in DECK_ROOT_KEYS:
+            errors.add(where, f"unknown key {key!r}; the deck's top holds {listed(DECK_ROOT_KEYS)}")
+    root_page = named_page(deck, "the deck's page")
+    if not isinstance(deck.get("diagram"), str) or not deck["diagram"].strip():
+        errors.add(where, "needs diagram = \"<the name of the top diagram>\"")
+    blocks = blocks_of(deck, "the deck") if deck.get("blocks") else []
+    if not blocks:
+        errors.add(where, "needs [[blocks]]: the blocks of the top diagram")
+    return {"page": root_page, "diagram": str(deck.get("diagram", "")).strip(), "blocks": blocks}
+
+
 # ==== build ====
 
 
@@ -743,6 +828,14 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
         landing = ""
     elif landing and landing not in pages_by_id:
         errors.add(schema_path.relative_to(base).as_posix(), f"[meta] landing = {landing!r} is not a page id")
+    deck_path = data_root / DECK_FILE
+    deck = None
+    if deck_path.exists():
+        deck_where = deck_path.relative_to(base).as_posix()
+        try:
+            deck = check_deck(tomllib.loads(deck_path.read_text(encoding="utf-8")), deck_where, pages_by_id, errors)
+        except tomllib.TOMLDecodeError as exc:
+            errors.add(deck_where, f"not valid TOML: {exc}")
     linked_dirs = {raw["id"]: raw["linked_dir"] for raw in raw_pages}
     mentions, figure_sources, demo_sources = [], {}, {}
     for page in pages:
@@ -778,6 +871,8 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
         "number_sources": {key: schema.get("numbers", {}).get(key, "") for key in ("label", "question")}
                           | {"values": list(sources.values())},
         "pages": pages,
+        # The talk's map (data/deck.toml), or None: a wiki without one has no present mode.
+        "deck": deck,
         "mentions": mentions,
         "refs": refs,
     })

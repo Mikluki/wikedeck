@@ -169,6 +169,71 @@ class SlidesAndReference(_Fixture):
         self.assertEqual(list(errors), [])
 
 
+DECK = """page = "first-argument"
+diagram = "Fixture chain"
+
+[[blocks]]
+label = "Array"
+page = "p-bit-array"
+
+[[blocks]]
+label = "Sweep"
+page = "gibbs-sweep"
+diagram = "Inside the sweep"
+
+  [[blocks.blocks]]
+  label = "Clock"
+  page = "clock-tree"
+
+[[blocks]]
+label = "Question"
+page = "open-question"
+returns = true
+"""
+
+
+class Deck(_Fixture):
+    """data/deck.toml: the talk's map, checked and passed to the viewer."""
+
+    def test_no_deck_file_is_no_deck(self):
+        self.assertIsNone(self.build()[0]["deck"])
+
+    def test_the_deck_as_graph_json_carries_it_with_notes_for_pages_without_slides(self):
+        graph, errors = self.build({"deck.toml": DECK})
+        self.assertEqual(list(errors), [])
+        self.assertEqual(graph["deck"], {"page": "first-argument", "diagram": "Fixture chain", "blocks": [
+            {"label": "Array", "page": "p-bit-array", "diagram": None, "returns": False, "blocks": []},
+            {"label": "Sweep", "page": "gibbs-sweep", "diagram": "Inside the sweep", "returns": False, "blocks": [
+                {"label": "Clock", "page": "clock-tree", "diagram": None, "returns": False, "blocks": []}]},
+            {"label": "Question", "page": "open-question", "diagram": None, "returns": True, "blocks": []}]})
+        self.assertIn("data/deck.toml: block 'Array': page 'p-bit-array' has no slides yet; present mode shows its reference part", errors.notes)
+        self.assertIn("data/deck.toml: block 'Sweep': page 'gibbs-sweep' has no slides yet; present mode shows only its diagram", errors.notes)
+
+    def test_a_missing_page_is_a_note(self):
+        graph, errors = self.build({"deck.toml": DECK.replace('page = "clock-tree"', 'page = "clock-face"')})
+        self.assertEqual(list(errors), [])
+        self.assertIn("data/deck.toml: block 'Clock': page 'clock-face' is not a page; present mode shows it as missing", errors.notes)
+
+    def test_deck_errors(self):
+        def deck(old, new):
+            assert old in DECK
+            return {"deck.toml": DECK.replace(old, new, 1)}
+        self.assertFails(deck('label = "Array"', 'label = "The whole array of bits"'), "block 'The whole array of bits': a label is at most 3 words")
+        self.assertFails(deck('page = "clock-tree"', 'page = "p-bit-array"'),
+                         "block 'Clock': page 'p-bit-array' is in the deck already (block 'Array')")
+        self.assertFails(deck('diagram = "Inside the sweep"\n', ''), "block 'Sweep': a block with blocks needs diagram")
+        self.assertFails(deck('label = "Array"\npage = "p-bit-array"', 'label = "Array"\npage = "p-bit-array"\ndiagram = "Inside"'),
+                         "block 'Array': diagram names the diagram of the block's blocks, and it has none")
+        self.assertFails(deck('label = "Array"\npage = "p-bit-array"', 'label = "Array"\npage = "p-bit-array"\nreturns = true'),
+                         "block 'Array': returns = true only on the last block of a list of three or more")
+        self.assertFails(deck('label = "Array"\npage = "p-bit-array"', 'label = "Array"\npage = "p-bit-array"\ncolour = "red"'),
+                         "block 'Array': unknown key 'colour'")
+        self.assertFails(deck('label = "Array"\n', ''), "block 1 under the deck: needs label")
+        self.assertFails(deck('diagram = "Fixture chain"', 'title = "Fixture chain"'), "unknown key 'title'", "needs diagram")
+        self.assertFails({"deck.toml": 'page = "first-argument"\ndiagram = "Chain"\n'}, "needs [[blocks]]")
+        self.assertFails({"deck.toml": "page = \n"}, "data/deck.toml", "not valid TOML")
+
+
 class Fails(_Fixture):
     """Every rule the build holds, broken once."""
 
