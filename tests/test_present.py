@@ -1,4 +1,4 @@
-# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
+# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
 # ABOUTME: Entry point: `just test-all` (with the rest of the browser suite); under plain `just test` it skips.
 import unittest
 from pathlib import Path
@@ -177,7 +177,7 @@ class Present(BrowserCase):
               return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }; };
             const scale = document.querySelector('.present-canvas').getBoundingClientRect().width / 1600;
             const inCanvas = (rect) => rect && Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, Math.round(value / scale)]));
-            return { tableSize: getComputedStyle(body).getPropertyValue('--table-size'), overflow: body.scrollHeight - body.clientHeight,
+            return { tableSize: getComputedStyle(body).getPropertyValue('--fit-size'), overflow: body.scrollHeight - body.clientHeight,
                      body: inCanvas(box(body)), title: inCanvas(box(body.firstElementChild)), table: inCanvas(box(body.querySelector('table'))),
                      caption: inCanvas(box(body.querySelector('h3'))), second: inCanvas(box(body.children[1])),
                      last: inCanvas(box(body.lastElementChild)), figure: inCanvas(box(body.querySelector('p:has(> img.figure)'))),
@@ -213,6 +213,73 @@ class Present(BrowserCase):
         layout = self.slide_layout()
         self.assertLess(layout["last"]["top"] - layout["figure"]["bottom"], 40)
         self.assertGreater(layout["figure"]["top"] - layout["body"]["top"], 50)  # centred, not at the top
+
+    # ==== term cards ====
+
+    def term_colours(self, scope):
+        """Within `scope`: each term of the card's equation, each legend row's symbol and each term after the card, as
+        [key or class, computed colour]; and the theme's --term-1 … --term-6 as computed colours."""
+        return self.page.evaluate("""(scope) => {
+            const root = document.querySelector(scope);
+            const colour = (element) => getComputedStyle(element).color;
+            const probe = document.createElement('span');
+            document.body.appendChild(probe);
+            const palette = [1, 2, 3, 4, 5, 6].map((index) => { probe.style.color = 'var(--term-' + index + ')'; return getComputedStyle(probe).color; });
+            probe.remove();
+            const card = root.querySelector('.term-card');
+            return { palette: palette,
+                     equation: Array.from(card.querySelectorAll('.term-card-equation .term')).map((term) => [term.getAttribute('class'), colour(term)]),
+                     legend: Array.from(card.querySelectorAll('.term-card-legend dt')).map((row) => [row.dataset.term, colour(row.querySelector('.term'))]),
+                     after: Array.from(card.parentElement.querySelectorAll(':scope > p .term')).map((term) => [term.getAttribute('class'), colour(term)]) };
+        }""", scope)
+
+    def test_a_term_and_its_legend_symbol_share_a_colour_from_the_palette_in_both_themes(self):
+        for _ in ("first", "toggled"):
+            for scope, opener in (("#present .slide-body", lambda: self.present("p=term-card&s=1")), ("#page .page-body", lambda: self.open("p=term-card"))):
+                opener()
+                colours = self.term_colours(scope)
+                palette = colours["palette"]
+                self.assertEqual(colours["equation"], [["term term-1", palette[0]], ["term term-2", palette[1]], ["term term-3", palette[2]]], scope)
+                self.assertEqual(colours["legend"], [["lateral", palette[0]], ["sink", palette[1]], ["source", palette[2]]], scope)
+                self.assertEqual(colours["after"], [["term term-2", palette[1]]], scope)  # the closing line's \term{sink}
+                self.assertEqual(len(set(palette)), 6)
+                self.assertEqual(self.page.locator(scope + " .math-error").count(), 0)
+            theme = self.page.evaluate("document.documentElement.dataset.theme")
+            self.page.keyboard.press("t")
+            self.assertNotEqual(self.page.evaluate("document.documentElement.dataset.theme"), theme)
+        # the legend shows the term's own TeX from the equation, or the row's symbol: one mrow each, not retyped
+        self.assertEqual(self.page.locator("#page .term-card-legend dt").all_text_contents()[0].replace("⁡", ""), "K∇T")
+
+    def test_a_crowded_card_on_a_slide_steps_its_legend_down_until_the_slide_fits(self):
+        self.present("p=term-card&s=2")
+        layout = self.slide_layout()
+        size = float(layout["tableSize"].replace("em", ""))
+        self.assertLess(size, 0.85)
+        self.assertGreaterEqual(size, 0.55)
+        self.assertLessEqual(layout["overflow"], 0)
+        self.present("p=term-card&s=1")
+        self.assertEqual(self.slide_layout()["tableSize"], "0.85em")  # room enough: the largest size
+
+    def test_a_card_prints_light_on_one_piece_of_paper(self):
+        self.open("p=term-card")
+        if self.page.evaluate("document.documentElement.dataset.theme") != "dark":
+            self.page.keyboard.press("t")  # presented dark, printed light
+        on_screen = self.page.evaluate("getComputedStyle(document.querySelector('.term-card .term-1')).color")
+        self.page.emulate_media(media="print")
+        printed = self.page.evaluate("""(() => { const card = document.querySelector('.term-card');
+            const probe = document.createElement('span'); probe.style.color = 'var(--term-1)'; document.body.appendChild(probe);
+            const first = getComputedStyle(probe).color; probe.remove();
+            return { visible: card.offsetHeight > 0, breakInside: getComputedStyle(card).breakInside,
+                     term: getComputedStyle(card.querySelector('.term-1')).color, light: first }; })()""")
+        self.page.emulate_media(media="screen")
+        self.assertEqual((printed["visible"], printed["breakInside"]), (True, "avoid"))
+        self.assertEqual(printed["term"], printed["light"])
+        self.assertNotEqual(printed["term"], on_screen)
+
+    def test_a_card_in_the_bundle(self):
+        self.present("p=term-card&s=1", base=self.bundle)
+        colours = self.term_colours("#present .slide-body")
+        self.assertEqual([colour for _, colour in colours["legend"]], colours["palette"][:3])
 
     # ==== links ====
 

@@ -1,4 +1,4 @@
-// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` MathML via temml (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short).
+// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` MathML via temml (a formula opening with a script glued to the word before it, and punctuation to the formula before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short), a display equation with `\term{key}{…}` and a `{key}` legend under it a term card, each term and its legend row in one colour.
 // ABOUTME: Entry points: WIKI.markdown.render(text, page) for a page body, .inline(text, page) for a one-line field with links, .mathHtml(text) for a plain field (escaped text, its `$…$` as math).
 (function () {
   'use strict';
@@ -58,13 +58,83 @@
     return glued + html.slice(done);
   }
 
-  // A formula temml cannot read shows as its source, marked .math-error, never dropped.
+  // ==== term cards ====
+
+  // A term card (README, Writing slides): `\term{key}{TeX}` in a display equation, a legend of `{key}` rows under it.
+  // Each key gets a colour of the palette, tokens.css --term-1 … --term-6, by order of first appearance in the
+  // equation, then the legend's order; a term is drawn as temml's `\class{term term-<n>}{TeX}`, which page.css
+  // colours from the token. temml lets through no other \class (TERM_CLASS, its trust).
+  const TERM_COLOURS = 6;
+  const TERM_HEAD = /\\term\{([A-Za-z][A-Za-z0-9_-]*)\}/g;
+  const TERM_CLASS = /^term term-[1-6]$/;
+  const temmlTrust = (context) => context.command === '\\class' && TERM_CLASS.test(context.class);
+  // The colours of the last card rendered in this render() (one slide, or a reference part): key -> its number.
+  let cardColours = null;
+
+  // `tex` with each `\term{key}` of a known key as the class of its colour; an unknown key stays, so temml reports it.
+  const colourTerms = (tex, colours) => tex.replace(TERM_HEAD, (whole, key) => (colours && colours[key] ? '\\class{term term-' + colours[key] + '}' : whole));
+
+  // The index just past the `}` closing the group whose `{` is at `start`, or -1.
+  function braced(text, start) {
+    let depth = 0;
+    for (let index = start; index < text.length; index++) {
+      if (text[index] === '{' && text[index - 1] !== '\\') depth += 1;
+      else if (text[index] === '}' && text[index - 1] !== '\\') {
+        depth -= 1;
+        if (depth === 0) return index + 1;
+      }
+    }
+    return -1;
+  }
+
+  // The TeX of the first `\term{key}{…}` in `tex`, without its braces, or null.
+  function termTex(tex, key) {
+    for (const found of tex.matchAll(TERM_HEAD)) {
+      if (found[1] !== key) continue;
+      const end = braced(tex, found.index + found[0].length);
+      return end < 0 ? null : tex.slice(found.index + found[0].length + 1, end - 1);
+    }
+    return null;
+  }
+
+  // A legend item, `{key} meaning` or `{key: TeX} meaning` (its lines joined), as { key, symbol, meaning }.
+  function legendRow(item) {
+    const end = braced(item, 0);
+    if (end < 0) return null;
+    const head = item.slice(1, end - 1);
+    const colon = head.indexOf(':');
+    return { key: (colon < 0 ? head : head.slice(0, colon)).trim(), symbol: colon < 0 ? null : head.slice(colon + 1).trim(), meaning: item.slice(end).trim() };
+  }
+
+  const CARD_EQUATION = /^ {0,3}\$\$([\s\S]+?)\$\$[^\S\n]*(?:\n|$)/;
+  const LEGEND_ITEM = /^ {0,3}[-*+][ \t]+(\{[^\n]*)(?:\n|$)/;
+  const LEGEND_CONTINUATION = /^[ \t]+(?![-*+][ \t])(\S[^\n]*)(?:\n|$)/;
+
+  // The card: the equation, each term in its colour, over a two-column legend: the term's TeX (its own symbol,
+  // if the row names one) in the same colour, and its meaning.
+  function cardHtml(token) {
+    const colours = {};
+    for (const found of token.tex.matchAll(TERM_HEAD)) if (!colours[found[1]]) colours[found[1]] = Object.keys(colours).length % TERM_COLOURS + 1;
+    for (const row of token.rows) if (!colours[row.key]) colours[row.key] = Object.keys(colours).length % TERM_COLOURS + 1;
+    cardColours = colours;
+    const equation = renderMath({ raw: '$$' + token.tex + '$$', tex: token.tex, displayMode: true });
+    const legend = token.rows.map((row) => {
+      const symbol = row.symbol || termTex(token.tex, row.key) || '';
+      const symbolHtml = renderMath({ raw: '$' + symbol + '$', tex: '\\class{term term-' + colours[row.key] + '}{' + colourTerms(symbol, colours) + '}', displayMode: false });
+      return '<dt data-term="' + escapeHtml(row.key) + '">' + symbolHtml + '</dt><dd>' + this.parser.parseInline(row.meaningTokens) + '</dd>';
+    }).join('');
+    return '<div class="term-card"><div class="term-card-equation">' + equation + '</div><dl class="term-card-legend">' + legend + '</dl></div>\n';
+  }
+
+  // A formula temml cannot read shows as its source, marked .math-error, never dropped. A `\term` takes the colour
+  // its key has on the last card above it in this render (one slide, or a reference part).
   function renderMath(token) {
     try {
       if (!window.temml) throw new Error('temml is not loaded');
-      const mathml = window.temml.renderToString(token.tex, { displayMode: token.displayMode, throwOnError: true });
+      const tex = colourTerms(token.tex, cardColours);
+      const mathml = window.temml.renderToString(tex, { displayMode: token.displayMode, throwOnError: true, trust: temmlTrust });
       if (token.displayMode) return '<div class="math-display">' + mathml + '</div>';
-      return SCRIPT_FIRST.test(token.tex) ? mathml.replace(/^<math/, '<math data-script-of-word=""') : mathml;
+      return SCRIPT_FIRST.test(tex) ? mathml.replace(/^<math/, '<math data-script-of-word=""') : mathml;
     } catch (error) {
       return '<code class="math-error" title="' + escapeHtml(error.message) + '">' + escapeHtml(token.raw.trim()) + '</code>';
     }
@@ -158,6 +228,36 @@
       renderer: renderMath
     },
     {
+      // A term card: a display equation, then (at most one blank line between) a legend whose items open with
+      // {key}, each item's indented lines its own. After mathBlock in this list: marked tries the extensions last
+      // registered first, so a card is tried before mathBlock takes its equation alone.
+      name: 'termCard',
+      level: 'block',
+      start: (source) => { const found = source.match(/^ {0,3}\$\$/m); return found ? found.index : undefined; },
+      tokenizer(source) {
+        const equation = CARD_EQUATION.exec(source);
+        if (!equation) return;
+        let consumed = equation[0].length;
+        const blank = /^[^\S\n]*\n/.exec(source.slice(consumed));
+        if (blank && LEGEND_ITEM.test(source.slice(consumed + blank[0].length))) consumed += blank[0].length;
+        const rows = [];
+        for (let item = LEGEND_ITEM.exec(source.slice(consumed)); item; item = LEGEND_ITEM.exec(source.slice(consumed))) {
+          let text = item[1];
+          consumed += item[0].length;
+          for (let more = LEGEND_CONTINUATION.exec(source.slice(consumed)); more; more = LEGEND_CONTINUATION.exec(source.slice(consumed))) {
+            text += ' ' + more[1];
+            consumed += more[0].length;
+          }
+          const row = legendRow(text.trim());
+          if (row) rows.push(row);
+        }
+        if (!rows.length) return;
+        rows.forEach((row) => (row.meaningTokens = this.lexer.inline(row.meaning)));
+        return { type: 'termCard', raw: source.slice(0, consumed), tex: equation[1].trim(), rows: rows };
+      },
+      renderer: cardHtml
+    },
+    {
       name: 'mathInline',
       level: 'inline',
       start: (source) => { const found = UNESCAPED_DOLLAR.exec(source); return found ? found.index : undefined; },
@@ -243,10 +343,12 @@
   markdown.render = function (text, page) {
     if (!parser) return '<pre>' + escapeHtml(text) + '</pre>';
     renderingPage = page;
+    cardColours = null;
     try {
       return parser.parse(text || '');
     } finally {
       renderingPage = null;
+      cardColours = null;
     }
   };
 

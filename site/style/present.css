@@ -68,13 +68,16 @@
 .slide-body > :last-child { margin-bottom: auto; }
 .slide-body h2, .slide-title { font-size: 1.55em; line-height: 1.2; margin: 0 0 0.45em; padding: 0; border: 0; font-weight: 720; }
 .slide-body p { margin: 0.35em 0; }
-/* A table on a slide at the size that fits it (--table-size, set by present.js from 0.85 em down to 0.55 em),
+/* A table on a slide at the size that fits it (--fit-size, set by present.js from 0.85 em down to 0.55 em),
    centred when narrower than the slide; the heading over it states its units and reads as its caption. */
-.slide-body > .table-wrap { font-size: var(--table-size, 0.85em); justify-content: center; margin: 0.3em 0 0.5em; }
+.slide-body > .table-wrap { font-size: var(--fit-size, 0.85em); justify-content: center; margin: 0.3em 0 0.5em; }
 .slide-body > .table-wrap::before, .slide-body > .table-wrap::after { content: none; }
 .slide-body table { font-size: 1em; }
 .slide-body h3 { font-size: 0.62em; font-weight: 500; color: var(--ink-2); margin: 0.2em 0 0.3em; }
-.slide-body > h3:has(+ .table-wrap) { font-size: max(0.55em, calc(var(--table-size, 0.85em) * 0.85)); text-align: center; }
+.slide-body > h3:has(+ .table-wrap) { font-size: max(0.55em, calc(var(--fit-size, 0.85em) * 0.85)); text-align: center; }
+/* A term card on a slide: its legend at the size that fits (--fit-size), the equation at its own. */
+.slide-body > .term-card { margin: 0.3em auto 0.5em; }
+.slide-body > .term-card .term-card-legend { font-size: var(--fit-size, 0.85em); }
 .slide-body ul { margin: 0.4em 0 0; padding-left: 1.1em; }
 .slide-body li { margin: 0.3em 0; }
 /* A figure or demo takes the room the text leaves, never less than a third of the canvas (less is

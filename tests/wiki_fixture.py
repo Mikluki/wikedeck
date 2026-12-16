@@ -228,9 +228,43 @@ TABLE_SLIDES = ("+++\ntitle = \"Table slides\"\ntagline = \"Tables on slides.\"\
                 "## Mostly empty\n\n$$E = m c^2$$\n\n- One line under the formula.\n\n---\n\n"
                 "![A sweep](figures/sweep.svg)\n\n- One line under the figure.\n\n--- reference\n\nText.\n")
 
+# A term card on a slide, a closing line reusing one of its colours; a second slide whose card of six long rows must
+# step its legend down to fit; a reference part. The example of the syntax.
+TERM_CARD = r"""+++
+title = "Term card"
+tagline = "One equation broken down term by term."
++++
+## Heat spreads sideways and drains down
+
+$$-\nabla\cdot(\term{lateral}{K\nabla T})+\term{sink}{\mathcal Y_{\rm sub}T}=\term{source}{p-\langle p\rangle}$$
+
+- {lateral} heat carried sideways along the sheet, $K$ its sheet conductance
+- {sink: \mathcal Y_{\rm sub}} heat drained into the substrate, per kelvin of surface temperature
+- {source} the absorbed power, its mean removed
+
+The drain $\term{sink}{\mathcal Y_{\rm sub}}$ sets how far the heat spreads.
+
+---
+
+## Six terms, crowded
+
+$$\term{t0}{x_0}+\term{t1}{x_1}+\term{t2}{x_2}+\term{t3}{x_3}+\term{t4}{x_4}+\term{t5}{x_5}=0$$
+
+- {t0} a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide
+- {t1} a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide
+- {t2} a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide
+- {t3} a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide
+- {t4} a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide
+- {t5} a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide a meaning long enough to run over several lines of the legend, so that six of them crowd the slide
+
+--- reference
+
+The heat equation in words.
+"""
+
 # For present mode, with DECK: the array in two slides (the first with no heading of its own, a link to a page with no
 # slides) and a reference part; the clock in one slide holding a demo taller than the canvas and a link to a slide's
-# heading; the chip's page long enough above its heading that the canvas must scroll to it; TABLE_SLIDES. The talk's path: the top diagram, the array's two slides, the sweep's diagram, the clock's slide, the
+# heading; the chip's page long enough above its heading that the canvas must scroll to it; TABLE_SLIDES; TERM_CARD. The talk's path: the top diagram, the array's two slides, the sweep's diagram, the clock's slide, the
 # question's reference part.
 PRESENT_OVERRIDES = {
     "deck.toml": DECK,
@@ -243,6 +277,7 @@ PRESENT_OVERRIDES = {
         "One clock for the whole array.\n\n![A slider", "## The clock is one\n\n![A slider").replace(
         "*Drag it.*\n", "*Drag it; the area is on [[p-bit-array#area]].*\n\n--- reference\n\nOne clock for the whole array.\n"),
     "pages/open/table-slides.md": TABLE_SLIDES,
+    "pages/open/term-card.md": TERM_CARD,
     "pages/reference/berkeley-ref.md": PAGES["pages/reference/berkeley-ref.md"].replace(
         "+++\n## The chip", "+++\n" + "A paragraph above the chip.\n\n" * 30 + "## The chip"),
 }

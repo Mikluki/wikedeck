@@ -1,4 +1,4 @@
-/* ABOUTME: The page as read and presented: one column centred in the reader, its head (title, tagline, as of, numbers), the body's prose, notes and its folds, tables and figures growing out around the column's centre (wider still, a table scrolls in its own box), figures (raster ones on a plate), demos (their alt text on paper), references, mentioned by, and the index; and the page printed. */
+/* ABOUTME: The page as read and presented: one column centred in the reader, its head (title, tagline, as of, numbers), the body's prose, notes and its folds, tables and figures growing out around the column's centre (wider still, a table scrolls in its own box), figures (raster ones on a plate), demos (their alt text on paper), term cards, references, mentioned by, and the index; and the page printed. */
 /* ABOUTME: Entry point: linked by site/index.html after chrome.css; every size here is in em of the page's text size (--text-page times --scale), so `+` and `-` scale the whole page. */
 
 /* The page's box: the reader's width, up to --page-max, centred; a container, so what is inside can size from its width. */
@@ -132,6 +132,27 @@ msqrt { margin-inline-end: -0.3em; }
 .page-body p:has(> :is(img.figure, iframe.demo)) { margin-bottom: 0; }
 .page-body p:has(> :is(img.figure, iframe.demo)) + p:has(> em:only-child) { color: var(--ink-2); font-size: 0.88em; margin-top: 0.4em; }
 
+/* ==== term cards (markdown.js): an equation over its legend, each term and its row in one colour ==== */
+
+/* The palette (tokens.css), handed out by order of first appearance: temml's \class{term term-<n>} on the term. */
+.term-1 { color: var(--term-1); }
+.term-2 { color: var(--term-2); }
+.term-3 { color: var(--term-3); }
+.term-4 { color: var(--term-4); }
+.term-5 { color: var(--term-5); }
+.term-6 { color: var(--term-6); }
+.term-card {
+  width: fit-content; max-width: 100%; margin: 1.2em auto; padding: 0.3em 1.4em 0.8em;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+}
+.term-card-equation .math-display { margin: 0.5em 0; font-size: 1.2em; }
+.term-card-legend {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1em; row-gap: 0.35em; align-items: baseline;
+  margin: 0.4em 0 0; padding-top: 0.7em; border-top: 1px solid var(--line-2);
+}
+.term-card-legend dt { text-align: right; }
+.term-card-legend dd { margin: 0; color: var(--ink-2); }
+
 /* ==== links, citations, the tail ==== */
 
 .page-link { text-decoration: none; }
@@ -193,6 +214,6 @@ msqrt { margin-inline-end: -0.3em; }
   .flash { animation: none; }
   .page iframe.demo { display: none; }
   .demo-print { display: block; margin: 1em 0 0.3em; padding: 0.3em 1em; border-left: 3px solid var(--line); color: var(--ink-2); }
-  .table-wrap, .page img.figure, .page-body p:has(> img.figure), .number, .math-display, .page pre { break-inside: avoid; }
+  .table-wrap, .page img.figure, .page-body p:has(> img.figure), .number, .math-display, .page pre, .term-card { break-inside: avoid; }
   .page-body :is(h2, h3, h4, h5, h6), .references h2, .mentioned-by h2 { break-after: avoid; }
 }

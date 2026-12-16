@@ -1,4 +1,4 @@
-// ABOUTME: Present mode: a fixed 16:9 canvas over the whole window, scaled to fit and letterboxed, showing one stop of the talk at a time: a diagram of the deck (its blocks to click or enter), or a page's slide (one per screen, figures and demos scaled to fit) or reference part (scrolling inside the canvas) under a strip that shows the enclosing diagram with the current block lit; a slide's tables are sized to fit it and its content centred when it leaves room. Visited blocks are dimmed.
+// ABOUTME: Present mode: a fixed 16:9 canvas over the whole window, scaled to fit and letterboxed, showing one stop of the talk at a time: a diagram of the deck (its blocks to click or enter), or a page's slide (one per screen, figures and demos scaled to fit) or reference part (scrolling inside the canvas) under a strip that shows the enclosing diagram with the current block lit; a slide's tables and term-card legends are sized to fit it and its content centred when it leaves room. Visited blocks are dimmed.
 // ABOUTME: Entry point: WIKI.present.mount(overlay) once; it follows the frame's route (`s` in the URL); .toggle() (`p`: in at the slide being read, out at the place presented), .step(+1 or -1) along the talk's path, .up() to the enclosing diagram, .isActive(), .scrollBox() (the reference part's box, for j k d u).
 (function () {
   'use strict';
@@ -16,8 +16,9 @@
   // A demo lays out for a width of 500 to 1000 px at its declared height (README, Demos).
   const DEMO_MIN_WIDTH = 500;
   const DEMO_MAX_WIDTH = 1000;
-  // A slide's tables, in em of its text: the first size at which the slide fits, largest first.
-  const TABLE_SIZES = [0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55];
+  // A slide's tables and term-card legends (--fit-size), in em of its text: the first size at which the slide
+  // fits, largest first.
+  const FIT_SIZES = [0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55];
 
   let overlay = null;
   let canvas = null;
@@ -227,8 +228,8 @@
     return el('div', { class: 'present-scroll', tabindex: '-1' }, el('article', { class: 'page present-reference' }, content));
   }
 
-  // A slide fitted to the canvas, in three passes. Its tables step down from the largest size until the
-  // slide's content fits its height and no table scrolls sideways (at the smallest, whatever is left
+  // A slide fitted to the canvas, in three passes. Its tables and term-card legends step down from the
+  // largest size until the slide's content fits its height and no table scrolls sideways (at the smallest, whatever is left
   // over shows, and the fit check reports it). Each demo then takes the room left to it, never larger
   // than its own size: laid out at a width it supports, then scaled down as a whole. Last, each figure's
   // and demo's room shrinks to what it shows, so a mostly empty slide centres its content (present.css)
@@ -236,7 +237,7 @@
   function fitSlide() {
     const body = canvas.querySelector('.slide-body');
     if (!body) return;
-    fitTables(body);
+    fitSizes(body);
     fitDemos();
     body.querySelectorAll(':scope > p:has(> img.figure)').forEach((room) => {
       const image = room.querySelector('img.figure');
@@ -253,11 +254,11 @@
     room.style.minHeight = '0';
   }
 
-  function fitTables(body) {
+  function fitSizes(body) {
     const tables = Array.from(body.querySelectorAll('.table-wrap'));
-    if (!tables.length) return;
-    for (const size of TABLE_SIZES) {
-      body.style.setProperty('--table-size', size + 'em');
+    if (!tables.length && !body.querySelector('.term-card')) return;
+    for (const size of FIT_SIZES) {
+      body.style.setProperty('--fit-size', size + 'em');
       const fits = body.scrollHeight <= body.clientHeight + 1 && tables.every((wrap) => wrap.scrollWidth <= wrap.clientWidth + 1);
       if (fits) return;
     }
