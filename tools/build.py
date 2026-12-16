@@ -9,7 +9,7 @@
 
 Source (data/, the only thing an author edits):
 
-    schema.toml              [meta] title, the kinds (label, colour token) and the number sources
+    schema.toml              [meta] title and landing page, the kinds (label, colour token) and the number sources
     refs.bib                 reference registry, BibTeX: the key is the id a page cites
     pages/<kind>/<id>.md     one page per file: TOML front matter between `+++` lines, then Markdown;
                              or a symlink to such a file in another repository (a linked page)
@@ -68,6 +68,8 @@ PAGE_KEYS = ("title", "tagline", "as_of", "refs", "numbers")
 REQUIRED_KEYS = ("title", "tagline")
 NUMBER_KEYS = ("value", "unit", "label", "source", "ref", "page")
 SCHEMA_TABLES = ("meta", "kind", "numbers")
+# [meta]: the index's heading, and the page shown when the address names none (no `landing`: the index).
+META_KEYS = ("title", "landing")
 KIND_KEYS = ("id", "label", "colour", "blurb", "pinned")
 SOURCE_KEYS = ("id", "label", "blurb", "requires")
 # What a number source's `requires` may name: the number key every number of that source carries.
@@ -292,6 +294,9 @@ def check_schema(schema: dict, where: str, tokens: set[str], errors: Errors) -> 
             errors.add(where, f"unknown table or key {key!r}; schema.toml holds {listed(SCHEMA_TABLES)}")
     if not str(schema.get("meta", {}).get("title", "")).strip():
         errors.add(where, "[meta] needs a title (the index page's heading)")
+    for key in schema.get("meta", {}):
+        if key not in META_KEYS:
+            errors.add(where, f"[meta]: unknown key {key!r} (allowed: {listed(META_KEYS)})")
     kinds = {}
     for kind in schema.get("kind", []):
         kind_id = kind.get("id")
@@ -660,6 +665,15 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
                 errors.notes.append(f"{schema_path.relative_to(base).as_posix()}: kind {kind['id']!r} pins {page_id!r}, which is not on this disk")
             elif page is None or page["kind"] != kind["id"]:
                 errors.add(schema_path.relative_to(base).as_posix(), f"kind {kind['id']!r} pins {page_id!r}, which is not a page of that kind")
+    landing = schema.get("meta", {}).get("landing", "")
+    if not isinstance(landing, str):
+        errors.add(schema_path.relative_to(base).as_posix(), f"[meta] landing = {landing!r} must be a page id in quotes")
+        landing = ""
+    if landing in absent_ids:
+        errors.notes.append(f"{schema_path.relative_to(base).as_posix()}: [meta] landing {landing!r} is not on this disk; the index shows instead")
+        landing = ""
+    elif landing and landing not in pages_by_id:
+        errors.add(schema_path.relative_to(base).as_posix(), f"[meta] landing = {landing!r} is not a page id")
     linked_dirs = {raw["id"]: raw["linked_dir"] for raw in raw_pages}
     mentions, figure_sources, demo_sources = [], {}, {}
     for page in pages:
@@ -680,6 +694,7 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
     graph = Graph({
         "meta": {
             "title": schema.get("meta", {}).get("title", ""),
+            "landing": landing,
             "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
             "counts": {"pages": len(pages), "mentions": len(mentions), "refs": len(refs)},
             "uncited_refs": sorted(ref_ids - cited),

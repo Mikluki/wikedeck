@@ -212,6 +212,17 @@
   frame.init = function () {
     loadPrefs();
     frame.route = parseHash(location.hash);
+    // Opened with no page in the address (the bare file, the bundle): schema.toml's [meta] landing page, named in the
+    // address so a reload stays there. The index stays one `gh` or crumb click away.
+    const landing = WIKI.model.meta.landing;
+    if (!location.hash.replace(/^#/, '') && landing && WIKI.model.page(landing)) {
+      frame.route = { page: landing, heading: null };
+      try {
+        history.replaceState(null, '', frame.href(frame.route));
+      } catch (error) {
+        // the page still shows; the address keeps no page
+      }
+    }
     window.addEventListener('popstate', onHistoryMove);
     window.addEventListener('hashchange', readRoute);
     document.addEventListener('click', onLinkClick);

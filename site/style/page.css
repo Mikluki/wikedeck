@@ -44,8 +44,10 @@
 
 .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(12em, 1fr)); gap: 0.6em; margin: 1.1em 0 0; }
 .number { border: 1px solid var(--line); border-radius: 8px; padding: 0.45em 0.7em 0.55em; background: var(--surface); }
-/* A run of our solver: a solid edge when converged, a dashed one when a screen. */
+/* A run: a solid edge when converged (green for the full-wave solver, accent blue for a rerun of the quasistatic model),
+   a dashed one when a screen. */
 .number.source-solver { border-left: 3px solid var(--measured); }
+.number.source-rerun { border-left: 3px solid var(--accent); }
 .number.source-screening { border-left: 3px dashed var(--measured); }
 .number.source-modeled, .number.source-analytic { border-style: dashed; border-color: var(--ink-3); background: transparent; }
 .number.source-paper { background: var(--surface-2); border-color: transparent; }
@@ -54,6 +56,9 @@
   color: var(--ink-3); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.35em; cursor: help;
 }
 .source-solver .number-badge, .source-screening .number-badge { color: var(--measured-ink); border-color: var(--measured); }
+.source-rerun .number-badge { color: var(--accent-ink); border-color: var(--accent); }
+/* On the paper tile's filled background the plain badge is too faint in dark. */
+.source-paper .number-badge { color: var(--ink-2); border-color: var(--ink-3); }
 .source-screening .number-badge, .source-modeled .number-badge, .source-analytic .number-badge { border-style: dashed; }
 .number-value { font-size: 1.3em; font-weight: 700; line-height: 1.25; margin-top: 0.15em; }
 .number-unit { font-size: 0.7em; font-weight: 600; color: var(--ink-2); }

@@ -1,4 +1,4 @@
-# ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers, figures, a demo and notes), written to a temp dir for tests.
+# ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers (a rerun among them), figures, a demo (also in a note) and notes), written to a temp dir for tests.
 # ABOUTME: Entry point: write_data(root, overrides=None) -> the data dir; an override maps a path under data/ to new text (or None to delete it); tests never read the real data/.
 import struct
 import zlib
@@ -42,6 +42,7 @@ sources = [
   { id = "projected", label = "projected", blurb = "Our cost model.", requires = "page" },
   { id = "paper", label = "paper", blurb = "A published result.", requires = "ref" },
   { id = "claimed", label = "claimed", blurb = "A company's own figure.", requires = "ref" },
+  { id = "rerun", label = "rerun", blurb = "A rerun of a published model." },
 ]
 '''
 
@@ -175,6 +176,9 @@ Then [[berkeley-ref]].
     "pages/open/clock-tree.md": '''+++
 title = "Clock tree"
 tagline = "How far one clock reaches."
+numbers = [
+  { value = "0.2", unit = "W", label = "the clock, rerun", source = "rerun" },
+]
 +++
 One clock for the whole array.
 
@@ -187,6 +191,9 @@ title = "Open question"
 tagline = "Does the sweep need a clock?"
 +++
 Nothing yet.
+
+> [!NOTE] The clock's share, to try.
+> ![The clock's share, in a note](demos/share.html)
 ''',
 }
 

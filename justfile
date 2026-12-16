@@ -36,12 +36,14 @@ check:
 test:
     PYTHONPATH=tools python3 -m unittest discover -s tests
 
-# Needs headless Chromium once: uv run --with playwright playwright install chromium-headless-shell
-# (or pin a Playwright whose browser is installed, e.g. --with playwright==1.64.0).
-[doc('do the build and the viewer tests pass? (headless Chromium)')]
+# Playwright is pinned: each release drives only its own Chromium build, and an unpinned `--with playwright`
+# takes the newest, whose browser may not be installed. 1.64.0 is the version the suite is known to pass with.
+# WIKI_BROWSER_TESTS=required makes a missing Playwright or browser an error, never a silent skip. After moving
+# the pin, install its browser once: uv run --with playwright==<pin> playwright install chromium-headless-shell
+[doc('do the build and the viewer tests pass? (headless Chromium; fails if the browser suite cannot run)')]
 [group('gate')]
 test-all:
-    PYTHONPATH=tools uv run --with playwright python -m unittest discover -s tests
+    WIKI_BROWSER_TESTS=required PYTHONPATH=tools uv run --with playwright==1.64.0 python -m unittest discover -s tests
 
 [doc('is refs.bib well formed? args: KEY... to limit, --online to compare with Crossref and arXiv (network)')]
 [group('gate')]

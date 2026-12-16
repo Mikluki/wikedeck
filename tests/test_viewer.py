@@ -1,5 +1,6 @@
 # ABOUTME: Browser tests of the viewer on the fixture wiki, opened from disk and as the one-file bundle: index, page, the mentioned-by fold, heading anchors, quick-open (pages by title or kind, a title first, and headings, Tab between them, Shift-J Shift-K move), links and Back (picked jumps, a citation and gg G are history entries, `[` `]` and picking the shown heading again are not; Back returns to the place, Forward redoes the jump), landing at the reader's top, the mentions pane, the page's column (centred, with and without the pane; tables at its left edge or around its centre; a narrow window), wide tables, text size, theme and figures, demos (sandboxed at their declared height, a slider inside, told the theme without a reset, printed as their description, inlined in the bundle), the top line's crumb, the keys (headings, j k and their release, u d, gg G, gm, gh, the f prefix, H L), notes (open when short, folded when long, plain quotes unchanged), heading folds (zm zl, za on the section being read and again on a folded heading at the top, its target's `#` shown as the reader moves, a click, jumps opening them, `[` `]` past them, unfolded on return), link hints (fd: only links, citations and details folds in view, one label per destination across page and pane, a label follows its link or citation, a note's or Mentioned by's label toggles its fold with no route, two-letter labels, Esc, a letter matching none, a scroll, the mentions pane), the run-out that lets the last heading land at the top, the anchor's focus ring, as of in the index, `cc` (the file path, absolute or from the repo root, a refused clipboard), printing (folds, notes and Mentioned by open, chrome hidden, light, all restored after; no blank last page in the PDF).
-# ABOUTME: Entry point: `PYTHONPATH=tools uv run --with playwright python -m unittest discover -s tests`; skipped when Playwright or its browser is missing.
+# ABOUTME: Entry point: `just test-all` (Playwright pinned, WIKI_BROWSER_TESTS=required: a missing Playwright or browser is an error); under plain `just test` the suite skips.
+import os
 import re
 import shutil
 import tempfile
@@ -16,16 +17,20 @@ try:
 except ImportError:
     sync_playwright = None
 
-_INSTALL = "uv run --with playwright playwright install chromium-headless-shell"
+_INSTALL = "uv run --with playwright==<the justfile's pin> playwright install chromium-headless-shell"
+# Set by `just test-all`: the suite must run, so a missing Playwright or browser fails it instead of skipping it.
+_REQUIRED = os.environ.get("WIKI_BROWSER_TESTS") == "required"
 _SITE_PARTS = ("index.html", "style", "app", "vendor")
 
 
-@unittest.skipIf(sync_playwright is None, f"Playwright is not installed; run with `uv run --with playwright` ({_INSTALL})")
+@unittest.skipIf(sync_playwright is None and not _REQUIRED, f"Playwright is not installed; run `just test-all` ({_INSTALL})")
 class Viewer(unittest.TestCase):
     """Builds the fixture into a copy of site/ (and the bundle) once, then opens pages in one headless browser."""
 
     @classmethod
     def setUpClass(cls):
+        if sync_playwright is None:
+            raise RuntimeError(f"WIKI_BROWSER_TESTS=required but Playwright is not installed ({_INSTALL})")
         cls.folder = tempfile.TemporaryDirectory()
         root = Path(cls.folder.name)
         cls.graph, errors = build.build(write_data(root))
@@ -43,7 +48,10 @@ class Viewer(unittest.TestCase):
         except PlaywrightError as error:
             cls.playwright.stop()
             cls.folder.cleanup()
-            raise unittest.SkipTest(f"no browser for this Playwright ({_INSTALL}): {str(error).splitlines()[0]}")
+            problem = f"no browser for this Playwright ({_INSTALL}): {str(error).splitlines()[0]}"
+            if _REQUIRED:
+                raise RuntimeError("WIKI_BROWSER_TESTS=required but " + problem) from error
+            raise unittest.SkipTest(problem)
 
     @classmethod
     def tearDownClass(cls):
@@ -806,6 +814,72 @@ class Viewer(unittest.TestCase):
         self.assertTrue(self.page.get_attribute("iframe.demo", "src").startswith("data:text/html;charset=utf-8;base64,"))
         self.page.frame_locator("iframe.demo").locator("#share").fill("80")
         self.assertEqual(self.demo_state()["shown"], "80")
+
+    def test_demo_in_a_note_folds_it_and_starts_in_the_theme_shown_when_opened(self):
+        self.open("p=open-question")
+        self.assertFalse(self.page.evaluate("document.querySelector('details.note').open"))
+        self.assertFalse(self.page.is_visible("iframe.demo"))
+        self.page.keyboard.press("t")  # the theme changes while the demo is folded away
+        theme = self.page.evaluate("document.documentElement.dataset.theme")
+        self.page.click("details.note > summary")
+        self.assertTrue(self.page.is_visible("iframe.demo"))
+        self.assertEqual(self.page.evaluate("document.querySelector('iframe.demo').clientHeight"), 120)
+        demo_frame = self.page.locator("iframe.demo").element_handle().content_frame()
+        demo_frame.wait_for_function("(theme) => document.documentElement.dataset.theme === theme", arg=theme, timeout=2000)
+        self.page.frame_locator("iframe.demo").locator("#share").fill("65")
+        self.assertEqual(self.demo_state(), {"theme": theme, "shown": "65"})
+
+    def test_demo_in_the_bundle_follows_the_theme(self):
+        self.open("p=clock-tree", base=self.bundle)
+        self.page.frame_locator("iframe.demo").locator("#shown").wait_for()
+        self.page.keyboard.press("t")
+        theme = self.page.evaluate("document.documentElement.dataset.theme")
+        demo_frame = self.page.locator("iframe.demo").element_handle().content_frame()
+        demo_frame.wait_for_function("(theme) => document.documentElement.dataset.theme === theme", arg=theme, timeout=2000)
+
+    def test_keys_do_nothing_while_a_demo_has_the_focus_and_a_click_outside_gives_them_back(self):
+        self.open("p=clock-tree")
+        start = self.page.evaluate("document.documentElement.dataset.theme")
+        self.page.frame_locator("iframe.demo").locator("#share").click()
+        self.page.keyboard.press("t")
+        self.assertEqual(self.page.evaluate("document.documentElement.dataset.theme"), start)
+        self.page.click(".page-body p:first-child")
+        self.page.keyboard.press("t")
+        self.assertNotEqual(self.page.evaluate("document.documentElement.dataset.theme"), start)
+
+    # ==== number tiles ====
+
+    def test_a_rerun_number_has_its_own_edge_and_its_blurb_on_hover(self):
+        self.open("p=clock-tree")
+        tile = self.page.locator(".number.source-rerun")
+        self.assertEqual(tile.get_attribute("title"), "A rerun of a published model.")
+        self.assertEqual(tile.locator(".number-badge").inner_text().lower(), "rerun")
+        edges = self.page.evaluate("""() => {
+          const style = getComputedStyle(document.querySelector('.number.source-rerun'));
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--accent)';
+          document.body.appendChild(probe);
+          const accent = getComputedStyle(probe).color;
+          probe.remove();
+          return { width: style.borderLeftWidth, style: style.borderLeftStyle, colour: style.borderLeftColor, accent: accent, top: style.borderTopColor };
+        }""")
+        self.assertEqual((edges["width"], edges["style"], edges["colour"]), ("3px", "solid", edges["accent"]))
+        self.assertNotEqual(edges["colour"], edges["top"])  # set apart from the plain tile's edge
+
+    # ==== landing ====
+
+    def test_an_address_with_no_page_opens_the_landing_page_and_gh_still_reaches_the_index(self):
+        self.page.add_init_script("Object.defineProperty(window, 'GRAPH', { configurable: true, get() { return this.landingGraph; },"
+                                  " set(graph) { graph.meta.landing = 'first-argument'; this.landingGraph = graph; } });")
+        self.open()
+        self.assertEqual(self.page.inner_text(".page-head h1"), "The first argument")
+        self.assertEqual(self.hash(), "#p=first-argument")
+        self.page.keyboard.type("gh")
+        self.page.wait_for_selector(".index")
+        self.open("p=gibbs-sweep")  # a named page is shown as named
+        self.assertEqual(self.page.inner_text(".page-head h1"), "Gibbs sweep")
+        self.open(base=self.bundle)
+        self.assertEqual(self.page.inner_text(".page-head h1"), "The first argument")
 
     def test_keys_dialog(self):
         self.open()

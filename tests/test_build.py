@@ -223,6 +223,16 @@ class Fails(_Fixture):
         self.assertEqual([page["id"] for page in graph["pages"] if page["kind"] == "open"], ["open-question", "clock-tree"])
         self.assertEqual(next(kind for kind in graph["kinds"] if kind["id"] == "open")["pinned"], ["open-question"])
 
+    def test_landing_page_is_a_page_id_passed_to_the_viewer(self):
+        graph, errors = self.build({"schema.toml": build_schema_with('title = "Fixture wiki"', 'title = "Fixture wiki"\nlanding = "first-argument"')})
+        self.assertEqual(list(errors), [])
+        self.assertEqual(graph["meta"]["landing"], "first-argument")
+        self.assertEqual(self.build()[0]["meta"]["landing"], "")  # none declared: the index
+        self.assertFails({"schema.toml": build_schema_with('title = "Fixture wiki"', 'title = "Fixture wiki"\nlanding = "nowhere"')},
+                         "[meta] landing = 'nowhere' is not a page id")
+        self.assertFails({"schema.toml": build_schema_with('title = "Fixture wiki"', 'title = "Fixture wiki"\nhome = "first-argument"')},
+                         "[meta]: unknown key 'home'")
+
     def test_math_outside_dollars(self):
         self.assertFails({"pages/open/open-question.md": page_text('title = "Q"\ntagline = "Q."', "It costs $5.\n")},
                          "a $ that opens no formula")
