@@ -1,4 +1,4 @@
-// ABOUTME: Present mode: a fixed 16:9 canvas over the whole window, scaled to fit and letterboxed, showing one stop of the talk at a time: a diagram of the deck (its blocks to click or enter), or a page's slide (one per screen, figures and demos scaled to fit) or reference part (scrolling inside the canvas) under a strip that shows the enclosing diagram with the current block lit. Visited blocks are dimmed.
+// ABOUTME: Present mode: a fixed 16:9 canvas over the whole window, scaled to fit and letterboxed, showing one stop of the talk at a time: a diagram of the deck (its blocks to click or enter), or a page's slide (one per screen, figures and demos scaled to fit) or reference part (scrolling inside the canvas) under a strip that shows the enclosing diagram with the current block lit; a slide's tables are sized to fit it and its content centred when it leaves room. Visited blocks are dimmed.
 // ABOUTME: Entry point: WIKI.present.mount(overlay) once; it follows the frame's route (`s` in the URL); .toggle() (`p`: in at the slide being read, out at the place presented), .step(+1 or -1) along the talk's path, .up() to the enclosing diagram, .isActive(), .scrollBox() (the reference part's box, for j k d u).
 (function () {
   'use strict';
@@ -16,6 +16,8 @@
   // A demo lays out for a width of 500 to 1000 px at its declared height (README, Demos).
   const DEMO_MIN_WIDTH = 500;
   const DEMO_MAX_WIDTH = 1000;
+  // A slide's tables, in em of its text: the first size at which the slide fits, largest first.
+  const TABLE_SIZES = [0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55];
 
   let overlay = null;
   let canvas = null;
@@ -201,11 +203,13 @@
     return el('nav', { class: 'present-strip', 'aria-label': 'Where the talk is' }, items);
   }
 
-  // One slide: its Markdown alone on the canvas; the page's title over the first slide when it has no
-  // heading of its own. A figure or demo takes the room the text leaves (fitMedia).
+  // One slide: its Markdown alone on the canvas; the page's title over the first slide unless that slide
+  // opens with a heading of its own (`##`; a `###` over a table states its units, it is no title). A
+  // figure, demo or table takes the room the text leaves (fitSlide).
   function slideView(page, number) {
     const body = el('div', { class: 'page-body slide-body', html: markdown.render(page.slides[number - 1], page) });
-    if (number === 1 && !body.querySelector('[data-slug]')) body.prepend(el('h1', { class: 'slide-title', html: markdown.mathHtml(page.title) }));
+    const opensWithHeading = body.firstElementChild && body.firstElementChild.matches('h2');
+    if (number === 1 && !opensWithHeading) body.prepend(el('h1', { class: 'slide-title', html: markdown.mathHtml(page.title) }));
     body.querySelectorAll('iframe.demo').forEach((frameElement) => {
       const holder = el('div', { class: 'demo-holder' });
       frameElement.replaceWith(holder);
@@ -223,9 +227,43 @@
     return el('div', { class: 'present-scroll', tabindex: '-1' }, el('article', { class: 'page present-reference' }, content));
   }
 
-  // Each demo at the size that fits the room left to it, never larger than its own: laid out at a
-  // width it supports, then scaled down as a whole.
-  function fitMedia() {
+  // A slide fitted to the canvas, in three passes. Its tables step down from the largest size until the
+  // slide's content fits its height and no table scrolls sideways (at the smallest, whatever is left
+  // over shows, and the fit check reports it). Each demo then takes the room left to it, never larger
+  // than its own size: laid out at a width it supports, then scaled down as a whole. Last, each figure's
+  // and demo's room shrinks to what it shows, so a mostly empty slide centres its content (present.css)
+  // instead of leaving a gap around the figure.
+  function fitSlide() {
+    const body = canvas.querySelector('.slide-body');
+    if (!body) return;
+    fitTables(body);
+    fitDemos();
+    body.querySelectorAll(':scope > p:has(> img.figure)').forEach((room) => {
+      const image = room.querySelector('img.figure');
+      if (!image.naturalWidth || !image.naturalHeight) return;
+      const shownHeight = image.classList.contains('raster') ? image.offsetHeight
+        : Math.min(room.clientHeight, room.clientWidth * image.naturalHeight / image.naturalWidth);
+      shrinkRoom(room, shownHeight);
+    });
+    body.querySelectorAll(':scope > p > .demo-holder').forEach((holder) => shrinkRoom(holder.parentElement, holder.offsetHeight));
+  }
+
+  function shrinkRoom(room, height) {
+    room.style.flex = '0 0 ' + Math.ceil(height) + 'px';
+    room.style.minHeight = '0';
+  }
+
+  function fitTables(body) {
+    const tables = Array.from(body.querySelectorAll('.table-wrap'));
+    if (!tables.length) return;
+    for (const size of TABLE_SIZES) {
+      body.style.setProperty('--table-size', size + 'em');
+      const fits = body.scrollHeight <= body.clientHeight + 1 && tables.every((wrap) => wrap.scrollWidth <= wrap.clientWidth + 1);
+      if (fits) return;
+    }
+  }
+
+  function fitDemos() {
     canvas.querySelectorAll('.demo-holder').forEach((holder) => {
       const frameElement = holder.querySelector('iframe.demo');
       const room = holder.parentElement;
@@ -245,7 +283,7 @@
     const fonts = document.fonts ? document.fonts.ready : Promise.resolve();
     Promise.all([fonts].concat(images.map((image) => (image.decode ? image.decode().catch(() => null) : null)))).then(() => {
       if (renderId !== renderCount) return;
-      fitMedia();
+      fitSlide();
       const box = present.scrollBox();
       const heading = box && shown.heading ? box.querySelector('[data-slug="' + CSS.escape(shown.heading) + '"]') : null;
       if (heading) box.scrollTop = heading.offsetTop - 16;

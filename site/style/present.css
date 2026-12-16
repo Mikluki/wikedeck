@@ -61,12 +61,20 @@
 .slide-body { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .slide-body > * { flex: none; }
 .slide-body > :first-child { margin-top: 0; }
-.slide-body > :last-child { margin-bottom: 0; }
+/* Content that leaves room is centred in it, under the title (or the slide's own heading), which stays
+   at the top: auto margins, so content taller than the slide still starts at the top and is measured. */
+.slide-body > :is(.slide-title, h2:first-child) + * { margin-top: auto; }
+.slide-body > :first-child:not(.slide-title, h2) { margin-top: auto; }
+.slide-body > :last-child { margin-bottom: auto; }
 .slide-body h2, .slide-title { font-size: 1.55em; line-height: 1.2; margin: 0 0 0.45em; padding: 0; border: 0; font-weight: 720; }
 .slide-body p { margin: 0.35em 0; }
-/* A table on a slide is set smaller than the lines under it, and the heading that states its units reads as its caption. */
-.slide-body table { font-size: 0.62em; margin: 0.3em 0 0.5em; }
+/* A table on a slide at the size that fits it (--table-size, set by present.js from 0.85 em down to 0.55 em),
+   centred when narrower than the slide; the heading over it states its units and reads as its caption. */
+.slide-body > .table-wrap { font-size: var(--table-size, 0.85em); justify-content: center; margin: 0.3em 0 0.5em; }
+.slide-body > .table-wrap::before, .slide-body > .table-wrap::after { content: none; }
+.slide-body table { font-size: 1em; }
 .slide-body h3 { font-size: 0.62em; font-weight: 500; color: var(--ink-2); margin: 0.2em 0 0.3em; }
+.slide-body > h3:has(+ .table-wrap) { font-size: max(0.55em, calc(var(--table-size, 0.85em) * 0.85)); text-align: center; }
 .slide-body ul { margin: 0.4em 0 0; padding-left: 1.1em; }
 .slide-body li { margin: 0.3em 0; }
 /* A figure or demo takes the room the text leaves, never less than a third of the canvas (less is

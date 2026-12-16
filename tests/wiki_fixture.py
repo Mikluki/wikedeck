@@ -220,9 +220,17 @@ page = "open-question"
 returns = true
 """
 
+# Slides sized to the canvas, off the deck: a first slide opening with a table's units caption (no heading of its
+# own), a table too long for any size, a formula and one line on a mostly empty slide, a short figure over one line.
+TABLE_SLIDES = ("+++\ntitle = \"Table slides\"\ntagline = \"Tables on slides.\"\n+++\n"
+                "### Shares of the power (%)\n\n| part | share (%) |\n|---|---|\n| noise | 89 |\n| sum | 1 |\n\n---\n\n"
+                "## Too many rows\n\n| row | power (W) |\n|---|---|\n" + "".join(f"| {row} | {row} |\n" for row in range(60)) + "\n---\n\n"
+                "## Mostly empty\n\n$$E = m c^2$$\n\n- One line under the formula.\n\n---\n\n"
+                "![A sweep](figures/sweep.svg)\n\n- One line under the figure.\n\n--- reference\n\nText.\n")
+
 # For present mode, with DECK: the array in two slides (the first with no heading of its own, a link to a page with no
 # slides) and a reference part; the clock in one slide holding a demo taller than the canvas and a link to a slide's
-# heading; the chip's page long enough above its heading that the canvas must scroll to it. The talk's path: the top diagram, the array's two slides, the sweep's diagram, the clock's slide, the
+# heading; the chip's page long enough above its heading that the canvas must scroll to it; TABLE_SLIDES. The talk's path: the top diagram, the array's two slides, the sweep's diagram, the clock's slide, the
 # question's reference part.
 PRESENT_OVERRIDES = {
     "deck.toml": DECK,
@@ -234,6 +242,7 @@ PRESENT_OVERRIDES = {
     "pages/open/clock-tree.md": PAGES["pages/open/clock-tree.md"].replace(
         "One clock for the whole array.\n\n![A slider", "## The clock is one\n\n![A slider").replace(
         "*Drag it.*\n", "*Drag it; the area is on [[p-bit-array#area]].*\n\n--- reference\n\nOne clock for the whole array.\n"),
+    "pages/open/table-slides.md": TABLE_SLIDES,
     "pages/reference/berkeley-ref.md": PAGES["pages/reference/berkeley-ref.md"].replace(
         "+++\n## The chip", "+++\n" + "A paragraph above the chip.\n\n" * 30 + "## The chip"),
 }

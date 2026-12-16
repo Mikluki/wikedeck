@@ -1,4 +1,4 @@
-# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide without a heading, a demo scaled to fit, wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
+# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture wiki with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (lit, dimmed, a returning block), the arrows walking the talk's path end to end, Esc and up to the enclosing diagram, the strip, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, wiki links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
 # ABOUTME: Entry point: `just test-all` (with the rest of the browser suite); under plain `just test` it skips.
 import unittest
 from pathlib import Path
@@ -168,6 +168,51 @@ class Present(BrowserCase):
         self.assertLessEqual(fit["overflow"], 0)
         self.page.frame_locator("#present iframe.demo").locator("#share").fill("70")
         self.assertEqual(self.page.frame_locator("#present iframe.demo").locator("#shown").inner_text(), "70")
+
+    def slide_layout(self):
+        """The slide's table size, overflow and the boxes of its title, table, caption and first and last parts, canvas px."""
+        return self.page.evaluate("""(() => {
+            const body = document.querySelector('#present .slide-body');
+            const box = (element) => { if (!element) return null; const rect = element.getBoundingClientRect();
+              return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }; };
+            const scale = document.querySelector('.present-canvas').getBoundingClientRect().width / 1600;
+            const inCanvas = (rect) => rect && Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, Math.round(value / scale)]));
+            return { tableSize: getComputedStyle(body).getPropertyValue('--table-size'), overflow: body.scrollHeight - body.clientHeight,
+                     body: inCanvas(box(body)), title: inCanvas(box(body.firstElementChild)), table: inCanvas(box(body.querySelector('table'))),
+                     caption: inCanvas(box(body.querySelector('h3'))), second: inCanvas(box(body.children[1])),
+                     last: inCanvas(box(body.lastElementChild)), figure: inCanvas(box(body.querySelector('p:has(> img.figure)'))),
+                     titleText: body.querySelector('.slide-title') ? body.querySelector('.slide-title').textContent : null }; })()""")
+
+    def test_a_short_table_is_set_large_and_centred_under_the_pages_title(self):
+        self.present("p=table-slides&s=1")
+        layout = self.slide_layout()
+        self.assertEqual(layout["titleText"], "Table slides")  # the slide opens with a units caption, no heading of its own
+        self.assertEqual(layout["tableSize"], "0.85em")
+        centre = (layout["body"]["left"] + layout["body"]["right"]) / 2
+        self.assertAlmostEqual((layout["table"]["left"] + layout["table"]["right"]) / 2, centre, delta=2)
+        self.assertLess(layout["table"]["right"] - layout["table"]["left"], 1000)
+        self.assertGreater(layout["caption"]["top"] - layout["title"]["bottom"], 100)  # centred below the title, not under it
+
+    def test_a_table_too_long_for_the_smallest_size_overflows_at_that_size(self):
+        self.present("p=table-slides&s=2")
+        layout = self.slide_layout()
+        self.assertEqual(layout["tableSize"], "0.55em")
+        self.assertGreater(layout["overflow"], 0)  # left over, for the fit check to report
+
+    def test_a_mostly_empty_slide_centres_its_content_under_its_heading(self):
+        self.present("p=table-slides&s=3")
+        layout = self.slide_layout()
+        above = layout["second"]["top"] - layout["title"]["bottom"]
+        below = layout["body"]["bottom"] - layout["last"]["bottom"]
+        self.assertGreater(above, 150)
+        self.assertAlmostEqual(above, below, delta=40)
+        self.assertLess(layout["title"]["top"] - layout["body"]["top"], 5)  # the heading stays at the top
+
+    def test_a_short_figure_keeps_the_line_under_it_close(self):
+        self.present("p=table-slides&s=4")
+        layout = self.slide_layout()
+        self.assertLess(layout["last"]["top"] - layout["figure"]["bottom"], 40)
+        self.assertGreater(layout["figure"]["top"] - layout["body"]["top"], 50)  # centred, not at the top
 
     # ==== links ====
 

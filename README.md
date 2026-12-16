@@ -231,10 +231,14 @@ tagline = "…"
 The page as it is read: everything the slides leave out.
 ```
 
-- **One slide, one screen.** A claim as its heading (`##`), one figure or demo, at most three short
-  lines. The page's title shows over the first slide when it has no heading of its own; no other
-  slide gets one. A slide never scrolls: the figure or demo takes the room the text leaves, scaled
-  to fit, and a demo is laid out at a width it supports, then scaled down as a whole.
+- **One slide, one screen.** A claim as its heading (`##`), one figure, demo or table, at most three
+  short lines. The page's title shows over the first slide unless that slide opens with a `##`
+  heading (a `###` over a table states its units: it reads as the table's caption, not a title); no
+  other slide gets one. A slide never scrolls: the figure or demo takes the room the text leaves,
+  scaled to fit, and a demo is laid out at a width it supports, then scaled down as a whole. A table
+  starts at 0.85 of the slide's text size and steps down to 0.55 until the slide fits and the table
+  does not scroll sideways, centred when narrower than the slide. Content that leaves room is
+  centred under the heading, which stays at the top.
 - **Move, don't copy.** What a slide says is not said again in the reference part; reading mode shows
   the slides first, top to bottom under quiet rules, then the reference part under a "Reference"
   divider, so the page still reads as one.
@@ -245,8 +249,8 @@ The page as it is read: everything the slides leave out.
   fails the build. Markers inside a code fence are text.
 - **Check the fit.** `just slides-fit` presents every slide of the wiki on the 16:9 canvas (1600 ×
   900 before scaling) and names each page file and slide number whose content is taller or wider than
-  the slide, whose figure or demo would shrink below a third of it, or whose table, formula or code
-  scrolls sideways; `just slides-fit device rooftop-basis` checks those pages only. `just test-all`
+  the slide (a table at its smallest size included), whose figure or demo would shrink below a third
+  of it, or whose table, formula or code scrolls sideways; `just slides-fit device rooftop-basis` checks those pages only. `just test-all`
   runs it too.
 
 ### The deck
