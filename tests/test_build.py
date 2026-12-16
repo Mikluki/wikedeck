@@ -178,13 +178,24 @@ class Deck(_Fixture):
     def test_the_deck_as_graph_json_carries_it_with_notes_for_pages_without_slides(self):
         graph, errors = self.build({"deck.toml": DECK})
         self.assertEqual(list(errors), [])
-        self.assertEqual(graph["deck"], {"page": "first-argument", "diagram": "Fixture chain", "blocks": [
-            {"label": "Array", "page": "p-bit-array", "diagram": None, "returns": False, "blocks": []},
-            {"label": "Sweep", "page": "gibbs-sweep", "diagram": "Inside the sweep", "returns": False, "blocks": [
-                {"label": "Clock", "page": "clock-tree", "diagram": None, "returns": False, "blocks": []}]},
-            {"label": "Question", "page": "open-question", "diagram": None, "returns": True, "blocks": []}]})
+        self.assertEqual(graph["deck"], {"id": "first-argument", "page": "first-argument", "diagram": "Fixture chain", "blocks": [
+            {"id": "p-bit-array", "label": "Array", "page": "p-bit-array", "diagram": None, "returns": False, "blocks": []},
+            {"id": "gibbs-sweep", "label": "Sweep", "page": "gibbs-sweep", "diagram": "Inside the sweep", "returns": False, "blocks": [
+                {"id": "clock-tree", "label": "Clock", "page": "clock-tree", "diagram": None, "returns": False, "blocks": []}]},
+            {"id": "open-question", "label": "Question", "page": "open-question", "diagram": None, "returns": True, "blocks": []}]})
         self.assertIn("data/deck.toml: block 'Array': page 'p-bit-array' has no slides yet; present mode shows its reference part", errors.notes)
         self.assertIn("data/deck.toml: block 'Sweep': page 'gibbs-sweep' has no slides yet; present mode shows only its diagram", errors.notes)
+
+    def test_a_block_with_blocks_may_name_no_page_and_is_named_by_its_labels_slug(self):
+        graph, errors = self.build({"deck.toml": DECK.replace('label = "Sweep"\npage = "gibbs-sweep"', 'label = "The sweep"')})
+        self.assertEqual(list(errors), [])
+        sweep = graph["deck"]["blocks"][1]
+        self.assertEqual((sweep["id"], sweep["page"], sweep["diagram"]), ("the-sweep", None, "Inside the sweep"))
+        self.assertFalse(any("'The sweep'" in note for note in errors.notes))  # no page, so no note about its slides
+        self.assertFails({"deck.toml": DECK.replace('label = "Sweep"\npage = "gibbs-sweep"', 'label = "Gibbs sweep"')},
+                         "block 'Gibbs sweep': a block with no page is named by its label's slug, 'gibbs-sweep', which is a page's id")
+        self.assertFails({"deck.toml": DECK.replace('label = "Array"\npage = "p-bit-array"', 'label = "Array"')},
+                         "block 'Array': needs page = \"<page id>\", or blocks of its own")
 
     def test_a_missing_page_is_a_note(self):
         graph, errors = self.build({"deck.toml": DECK.replace('page = "clock-tree"', 'page = "clock-face"')})

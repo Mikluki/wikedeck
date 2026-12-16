@@ -36,15 +36,17 @@
   const go = (stop, options) => stop && frame.go({ page: stop.page, heading: stop.heading || null, slide: stop.slide }, options);
 
   // The first stop of a block, on the path.
-  const firstStopOf = (node) => deck.path[deck.stopIndex({ page: node.page, slide: node.blocks.length ? 'diagram' : (model.page(node.page) || { slides: [] }).slides.length ? 1 : 'reference' })];
+  const firstStopOf = (node) => deck.path[deck.stopIndex({ page: node.id, slide: node.blocks.length ? 'diagram' : (model.page(node.page) || { slides: [] }).slides.length ? 1 : 'reference' })];
 
   // What the route asks for, as a stop the page can show: a diagram only of a page with blocks in the
-  // deck, a slide number within the page's slides, the reference part of a page that has one.
+  // deck, a slide number within the page's slides, the reference part of a page that has one; a block
+  // with no page, only its diagram.
   function stopFor(route) {
-    const page = model.page(route.page);
     const node = deck.nodeOf(route.page);
+    const page = model.page(node ? node.page : route.page);
     const slideCount = page ? page.slides.length : 0;
     let slide = route.slide;
+    if (node && !node.page) slide = 'diagram';
     if (slide === 'diagram' && !(node && node.blocks.length)) slide = 1;
     if (slide === 'reference' && page && !page.reference && slideCount) slide = 1;
     if (typeof slide === 'number' || (slide !== 'diagram' && slide !== 'reference')) {
@@ -88,19 +90,25 @@
     if (!shown || !deck.root) return;
     const node = deck.nodeOf(shown.page);
     if (!node) {
-      go(lastOnPath || { page: deck.root.page, slide: 'diagram' });
+      go(lastOnPath || { page: deck.root.id, slide: 'diagram' });
       return;
     }
     const enclosing = shown.slide === 'diagram' || node.parent ? node.parent : node;
     if (!enclosing) return; // the top diagram
     upFrom = enclosing === node ? null : node;
-    go({ page: enclosing.page, slide: 'diagram' });
+    go({ page: enclosing.id, slide: 'diagram' });
   };
 
   // `p`: into present mode at the slide being read (else where `p` last left this page, else the
   // talk's start); out of it to the page in reading mode, at the place presented.
   present.toggle = function () {
     if (present.isActive()) {
+      const node = deck.nodeOf(shown.page);
+      if (node && !node.page) {
+        // A block with no page is only a diagram: back to the deck's first page, where every diagram shows.
+        frame.go({ page: deck.root.page });
+        return;
+      }
       dropped = shown;
       pendingDrop = shown;
       frame.go({ page: shown.page, heading: shown.slide === 'reference' ? referenceHeadingAtTop() : null });
@@ -111,7 +119,7 @@
     let stop = null;
     if (slideRead) stop = { page: page.id, slide: slideRead };
     else if (page && dropped && dropped.page === page.id) stop = dropped;
-    else if (deck.root) stop = { page: deck.root.page, slide: 'diagram' };
+    else if (deck.root) stop = { page: deck.root.id, slide: 'diagram' };
     else if (page && page.slides.length) stop = { page: page.id, slide: 1 };
     if (stop) go(stop);
     else frame.toast('Nothing to present: this page has no slides and the wiki no deck');
@@ -138,13 +146,13 @@
   // The diagram of a node's blocks, its title the labels above it and its diagram's name. Forward goes
   // where the path goes next, or, come back up from a block, to the block after it.
   function diagramView(node) {
-    const index = deck.stopIndex({ page: node.page, slide: 'diagram' });
+    const index = deck.stopIndex({ page: node.id, slide: 'diagram' });
     diagramForward = upFrom && upFrom.parent === node ? deck.path[deck.lastStopIndex(upFrom) + 1] || null : deck.path[index + 1] || null;
     upFrom = null;
     const litBlock = diagramForward ? node.blocks.find((block) => deck.holds(block, diagramForward)) : null;
     return el('div', { class: 'present-diagram' }, deck.diagram(node, {
       title: deck.diagramTitle(node),
-      lit: litBlock ? litBlock.page : null,
+      lit: litBlock ? litBlock.id : null,
       dimmed: visitedBlock,
       onPick: (block) => go(firstStopOf(block))
     }));
@@ -152,21 +160,21 @@
 
   // A block is visited once a stop on it, or under it, was shown.
   function visitedBlock(block) {
-    if (seen.has(block.page)) return true;
+    if (seen.has(block.id)) return true;
     return block.blocks.some(visitedBlock);
   }
 
   // The thin strip over a slide: the enclosing diagram's blocks, the current one lit (or, off the
   // path, the way back and the page's title), and where in the page the canvas is.
   function stripView(stop) {
-    const page = model.page(stop.page);
     const node = deck.nodeOf(stop.page);
+    const page = model.page(node ? node.page : stop.page);
     const enclosing = node ? node.parent || node : null;
     const where = page && typeof stop.slide === 'number' ? stop.slide + ' / ' + page.slides.length : stop.slide === 'reference' ? 'Reference' : '';
     const items = [];
     if (enclosing) {
       deck.blocksAbove(enclosing).forEach((ancestor) => {
-        items.push(el('button', { type: 'button', class: 'strip-crumb', text: ancestor.label, onclick: () => go({ page: ancestor.page, slide: 'diagram' }) }));
+        items.push(el('button', { type: 'button', class: 'strip-crumb', text: ancestor.label, onclick: () => go({ page: ancestor.id, slide: 'diagram' }) }));
         items.push(el('span', { class: 'strip-separator', 'aria-hidden': 'true', text: '›' }));
       });
       items.push(el('ol', { class: 'strip-blocks' }, enclosing.blocks.map((block) => {
@@ -267,7 +275,8 @@
     document.documentElement.classList.add('presenting');
     delete canvas.dataset.settled;
     frame.clear(canvas);
-    const page = model.page(stop.page);
+    const node = deck.nodeOf(stop.page);
+    const page = model.page(node ? node.page : stop.page);
     canvas.dataset.slide = String(stop.slide);
     if (stop.slide === 'diagram') {
       frame.append(canvas, diagramView(deck.nodeOf(stop.page)));
@@ -276,7 +285,7 @@
     }
     if (deck.nodeOf(stop.page) && stop.slide !== 'diagram') seen.add(stop.page);
     if (deck.stopIndex(stop) >= 0) lastOnPath = { page: stop.page, slide: stop.slide };
-    document.title = (page ? model.plainText(page.title) + ' · ' : '') + (model.meta.title || 'Wiki');
+    document.title = (page ? model.plainText(page.title) : node ? node.label : stop.page) + ' · ' + (model.meta.title || 'Wiki');
     if (!overlay.contains(document.activeElement)) overlay.focus({ preventScroll: true });
     settle(renderId);
   }

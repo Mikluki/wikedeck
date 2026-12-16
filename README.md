@@ -261,7 +261,7 @@ diagram = "Physics chain"
 
 [[blocks]]
 label = "Absorbed power"            # two or three words, never a sentence (at most three)
-page = "quasistatic-model"          # the page the block opens
+page = "quasistatic-model"          # the page the block opens; a block with blocks may have none
 diagram = "Electromagnetic engine"  # a block with blocks under it names their diagram
 
   [[blocks.blocks]]
@@ -276,7 +276,10 @@ returns = true                      # the last block of a list: drawn under it, 
 
 The talk's path: a block with blocks shows their diagram, then its page's slides, then each of its
 blocks in turn; a block whose page has no slides yet shows its reference part, a build note until
-the page is converted. A page named twice fails the build; a page not in the deck is off the path,
+the page is converted. A block with blocks may leave out `page`: it is then only their diagram,
+walked as that diagram and then its blocks, and the address names it by its label's slug
+(`#p=electromagnetic-engine&s=diagram`), which may be no page's id; `p` from it returns to the
+deck's first page. A page named twice fails the build; a page not in the deck is off the path,
 reached by links. The page the deck starts on shows every diagram of the deck in reading mode, as its
 first slide.
 

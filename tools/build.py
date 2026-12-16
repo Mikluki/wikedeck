@@ -667,7 +667,8 @@ def page_demos(page: dict, data_root: Path, linked_dir: Path | None, errors: Err
 # ==== the deck ====
 
 # data/deck.toml, the talk's map: a root (`page`, `diagram`, `blocks`) and, under it, blocks, each `label` and
-# `page`, with `blocks` of its own under a `diagram` name, or `returns` on the last block of a list.
+# `page`, with `blocks` of its own under a `diagram` name, or `returns` on the last block of a list. A block with
+# blocks may name no page: it is then only their diagram.
 DECK_FILE = "deck.toml"
 DECK_ROOT_KEYS = ("page", "diagram", "blocks")
 DECK_BLOCK_KEYS = ("label", "page", "diagram", "blocks", "returns")
@@ -675,21 +676,26 @@ DECK_LABEL_MAX_WORDS = 3
 
 
 def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dict:
-    """The deck as graph.json carries it: {page, diagram, blocks: [{label, page, diagram, returns, blocks}]}.
+    """The deck as graph.json carries it: {id, page, diagram, blocks: [{id, label, page, diagram, returns, blocks}]}.
 
-    A page named twice fails, since the talk's path would pass it twice. A page that is missing, or that has no
-    slides yet, is a note: present mode shows its reference part (or says the page is missing) in its place.
+    A block's `id` names it in the viewer's address: its page, or for a block with no page (only the diagram of its
+    blocks) the slug of its label, which may be no page's id. A page named twice fails, since the talk's path would
+    pass it twice. A page that is missing, or that has no slides yet, is a note: present mode shows its reference
+    part (or says the page is missing) in its place.
     """
     seen = {}
+
+    def claim(block_id: str, at: str, what: str):
+        if block_id in seen:
+            errors.add(where, f"{at}: {what} {block_id!r} is in the deck already ({seen[block_id]}); the talk passes each block once")
+        seen.setdefault(block_id, at)
 
     def named_page(entry: dict, at: str) -> str:
         page_id = entry.get("page")
         if not isinstance(page_id, str) or not page_id:
-            errors.add(where, f"{at}: needs page = \"<page id>\"")
+            errors.add(where, f"{at}: needs page = \"<page id>\"" + ("" if at.startswith("the deck") else ", or blocks of its own"))
             return ""
-        if page_id in seen:
-            errors.add(where, f"{at}: page {page_id!r} is in the deck already ({seen[page_id]}); the talk passes each page once")
-        seen.setdefault(page_id, at)
+        claim(page_id, at, "page")
         if page_id not in pages_by_id:
             errors.notes.append(f"{where}: {at}: page {page_id!r} is not a page; present mode shows it as missing")
         return page_id
@@ -711,7 +717,16 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
                 label = ""
             elif len(label.split()) > DECK_LABEL_MAX_WORDS or "\n" in label:
                 errors.add(where, f"{block_at}: a label is at most {DECK_LABEL_MAX_WORDS} words on one line, never a sentence")
-            page_id = named_page(block, block_at)
+            pageless = "page" not in block and isinstance(block.get("blocks"), list) and bool(block["blocks"])
+            if pageless:
+                page_id, block_id = None, slug(label)
+                if block_id in pages_by_id:
+                    errors.add(where, f"{block_at}: a block with no page is named by its label's slug, {block_id!r}, "
+                                      "which is a page's id; relabel it, or give it that page")
+                elif block_id:
+                    claim(block_id, block_at, "the label")
+            else:
+                page_id = block_id = named_page(block, block_at)
             page = pages_by_id.get(page_id)
             if page is not None and not page["slides"]:
                 shown_instead = "only its diagram" if block.get("blocks") else "its reference part"
@@ -731,7 +746,7 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
                 errors.add(where, f"{block_at}: diagram names the diagram of the block's blocks, and it has none")
             if "blocks" in block and not children and isinstance(block["blocks"], list):
                 errors.add(where, f"{block_at}: blocks is empty")
-            kept.append({"label": label.strip(), "page": page_id, "diagram": diagram.strip() if children and isinstance(diagram, str) else None,
+            kept.append({"id": block_id, "label": label.strip(), "page": page_id, "diagram": diagram.strip() if children and isinstance(diagram, str) else None,
                          "returns": returns, "blocks": children})
         return kept
 
@@ -744,7 +759,7 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
     blocks = blocks_of(deck, "the deck") if deck.get("blocks") else []
     if not blocks:
         errors.add(where, "needs [[blocks]]: the blocks of the top diagram")
-    return {"page": root_page, "diagram": str(deck.get("diagram", "")).strip(), "blocks": blocks}
+    return {"id": root_page, "page": root_page, "diagram": str(deck.get("diagram", "")).strip(), "blocks": blocks}
 
 
 # ==== build ====

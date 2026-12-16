@@ -260,5 +260,41 @@ class Present(BrowserCase):
         self.assertEqual(self.hash(), "#p=clock-tree")
 
 
+
+class PresentBlockWithNoPage(BrowserCase):
+    """The fixture's deck with its middle block naming no page: it is only the diagram of its blocks."""
+
+    present, settled, press, hash, diagram_blocks, strip = (Present.present, Present.settled, Present.press, Present.hash,
+                                                            Present.diagram_blocks, Present.strip)
+
+    @classmethod
+    def data_root(cls, root: Path) -> Path:
+        deck = PRESENT_OVERRIDES["deck.toml"].replace('label = "Sweep"\npage = "gibbs-sweep"', 'label = "The sweep"')
+        return write_data(root, {**PRESENT_OVERRIDES, "deck.toml": deck, "demos/share.html": tall_demo(DEMO_HEIGHT)})
+
+    def test_a_block_with_no_page_is_walked_as_its_diagram_then_its_blocks(self):
+        self.present(PATH[0])
+        self.assertEqual(self.diagram_blocks(), [["Question", ""], ["Array", "lit"], ["The sweep", ""]])
+        self.assertEqual(self.page.locator("#present .deck-block.missing").count(), 0)
+        walked = [self.hash()]
+        for _ in range(5):
+            self.press("ArrowRight")
+            walked.append(self.hash())
+        self.assertEqual(walked, [PATH[0], PATH[1], PATH[2], "#p=the-sweep&s=diagram", PATH[4], PATH[5]])
+        self.present("p=the-sweep&s=diagram")
+        self.assertEqual(self.page.text_content("#present .deck-title"), "THE SWEEP › INSIDE THE SWEEP")
+        self.present("p=clock-tree&s=1")
+        self.assertEqual(self.strip(), {"crumbs": ["The sweep"], "blocks": ["Clock*"], "where": "1 / 1"})
+        self.press("Escape")
+        self.assertEqual(self.hash(), "#p=the-sweep&s=diagram")
+        self.page.keyboard.press("p")  # only a diagram: back to the deck's first page, where every diagram shows
+        self.page.wait_for_selector("#present", state="hidden")
+        self.assertEqual(self.hash(), "#p=first-argument")
+
+    def test_a_route_to_a_slide_of_a_block_with_no_page_shows_its_diagram(self):
+        self.present("p=the-sweep&s=2")
+        self.assertEqual(self.hash(), "#p=the-sweep&s=diagram")
+
+
 if __name__ == "__main__":
     unittest.main()

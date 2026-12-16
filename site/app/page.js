@@ -122,7 +122,10 @@
     const diagrams = [];
     const add = (node) => {
       if (!node.blocks.length) return;
-      diagrams.push(el('div', { class: 'deck-band' }, WIKI.deck.diagram(node, { title: WIKI.deck.diagramTitle(node), onPick: (block) => frame.go({ page: block.page }) })));
+      // A click opens the block's page; a block with no page is only its diagram, the band below: there.
+      const onPick = (block) => (block.page ? frame.go({ page: block.page })
+        : article.querySelector('.deck-band[data-block="' + CSS.escape(block.id) + '"]').scrollIntoView({ block: 'start', behavior: 'smooth' }));
+      diagrams.push(el('div', { class: 'deck-band', 'data-block': node.id }, WIKI.deck.diagram(node, { title: WIKI.deck.diagramTitle(node), onPick: onPick })));
       node.blocks.forEach(add);
     };
     add(WIKI.deck.root);

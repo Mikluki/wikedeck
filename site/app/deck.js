@@ -1,5 +1,5 @@
 // ABOUTME: The talk's map (graph.json `deck`, from data/deck.toml): its tree of blocks with their parents; the talk's path, the tree depth first (a block with blocks shows their diagram, then its page's slides, or its reference part while it has none, then each of its blocks); and a diagram, drawn from one block's blocks as SVG.
-// ABOUTME: Entry point: WIKI.deck.build() once after the model; .root (null with no deck), .path (stops { page, slide }), .nodeOf(pageId), .stopIndex(stop), .lastStopIndex(node), .ancestors(node), .blocksAbove(node), .diagramTitle(node), .holds(node, stop), .diagram(node, options).
+// ABOUTME: Entry point: WIKI.deck.build() once after the model; .root (null with no deck), .path (stops { page, slide }: `page` a block's id, its page or, for a block with no page, its label's slug), .nodeOf(id), .stopIndex(stop), .lastStopIndex(node), .ancestors(node), .blocksAbove(node), .diagramTitle(node), .holds(node, stop), .diagram(node, options).
 (function () {
   'use strict';
   const WIKI = window.WIKI;
@@ -10,10 +10,13 @@
 
   let nodeByPage = {};
 
-  // A node: { label, page, diagram, returns, parent, blocks }; the root's label is its diagram's name.
+  // A node: { id, label, page, diagram, returns, parent, blocks }; the root's label is its diagram's name. `id` names
+  // the node in a stop and the address: its page, or for a block with no page (only the diagram of its blocks) its
+  // label's slug (the build's).
   function adopt(entry, parent) {
-    const node = { label: entry.label || entry.diagram, page: entry.page, diagram: entry.diagram, returns: Boolean(entry.returns), parent: parent, blocks: [] };
-    nodeByPage[node.page] = node;
+    const node = { id: entry.id || entry.page, label: entry.label || entry.diagram, page: entry.page || null, diagram: entry.diagram,
+      returns: Boolean(entry.returns), parent: parent, blocks: [] };
+    nodeByPage[node.id] = node;
     node.blocks = (entry.blocks || []).map((block) => adopt(block, node));
     return node;
   }
@@ -22,9 +25,9 @@
   // reference part (a page that is missing too: present mode says so there).
   function ownStops(node) {
     const page = model.page(node.page);
-    const stops = node.blocks.length ? [{ page: node.page, slide: 'diagram' }] : [];
-    (page ? page.slides : []).forEach((unused, index) => stops.push({ page: node.page, slide: index + 1 }));
-    return stops.length ? stops : [{ page: node.page, slide: 'reference' }];
+    const stops = node.blocks.length ? [{ page: node.id, slide: 'diagram' }] : [];
+    (page ? page.slides : []).forEach((unused, index) => stops.push({ page: node.id, slide: index + 1 }));
+    return stops.length ? stops : [{ page: node.id, slide: 'reference' }];
   }
 
   const pathFrom = (node) => ownStops(node).concat(...node.blocks.map(pathFrom));
@@ -43,7 +46,7 @@
     while (last.blocks.length) last = last.blocks[last.blocks.length - 1];
     let index = -1;
     deck.path.forEach((stop, at) => {
-      if (stop.page === last.page) index = at;
+      if (stop.page === last.id) index = at;
     });
     return index;
   };
@@ -92,7 +95,7 @@
     return lines;
   }
 
-  // `options`: `title` (text over the row, or none), `lit` (the page id of the block to light, or
+  // `options`: `title` (text over the row, or none), `lit` (the id of the block to light, or
   // none), `dimmed(block)` (true: drawn faint, a block already visited), `onPick(block)` (a click,
   // or Enter on the focused block).
   deck.diagram = function (node, options) {
@@ -122,13 +125,13 @@
       const firstBaseline = top + BLOCK_HEIGHT / 2 - ((lines.length - 1) * lineHeight) / 2 + fontSize * 0.35;
       const classes = ['deck-block'];
       if (block.blocks.length) classes.push('has-blocks');
-      if (!page) classes.push('missing');
-      if (settings.lit === block.page) classes.push('lit');
+      if (!page && block.page) classes.push('missing');
+      if (settings.lit === block.id) classes.push('lit');
       else if (settings.dimmed && settings.dimmed(block)) classes.push('dimmed');
       const pick = () => settings.onPick && settings.onPick(block);
       return svg('g', {
         class: classes.join(' '), tabindex: settings.onPick ? '0' : null, role: settings.onPick ? 'button' : null,
-        'aria-label': block.label, 'data-page': block.page, style: { '--kind': page ? model.kindColour(page.kind) : 'var(--ink-3)' },
+        'aria-label': block.label, 'data-block': block.id, style: { '--kind': page ? model.kindColour(page.kind) : block.page ? 'var(--ink-3)' : 'var(--ink-2)' },
         onclick: pick,
         onkeydown: (event) => {
           if (event.key !== 'Enter') return;
@@ -140,7 +143,7 @@
         svg('rect', { class: 'deck-block-box', x: left, y: top, width: blockWidth, height: BLOCK_HEIGHT, rx: 16 }),
         svg('text', { class: 'deck-block-label', 'font-size': fontSize, 'text-anchor': 'middle' },
           lines.map((line, index) => svg('tspan', { x: centreX, y: firstBaseline + index * lineHeight, text: line }))),
-        svg('title', { text: page ? model.plainText(page.title) : 'No page ' + block.page })
+        svg('title', { text: page ? model.plainText(page.title) : block.page ? 'No page ' + block.page : deck.diagramTitle(block) })
       ]);
     }
 
