@@ -39,7 +39,7 @@
   const go = (stop, options) => stop && frame.go({ page: stop.page, heading: stop.heading || null, slide: stop.slide }, options);
 
   // The first stop of a block, on the path.
-  const firstStopOf = (node) => deck.path[deck.stopIndex({ page: node.id, slide: node.blocks.length ? 'diagram' : (model.page(node.page) || { slides: [] }).slides.length ? 1 : 'reference' })];
+  const firstStopOf = (node) => deck.firstStop(node);
 
   // What the route asks for, as a stop the page can show: a diagram only of a page with blocks in the
   // deck, a slide number within the page's slides, the reference part of a page that has one; a block
@@ -50,7 +50,7 @@
     const slideCount = page ? page.slides.length : 0;
     let slide = route.slide;
     if (node && !node.page) slide = 'diagram';
-    if (slide === 'diagram' && !(node && node.blocks.length)) slide = 1;
+    if (slide === 'diagram' && !(node && node.diagram)) slide = 1;
     if (slide === 'reference' && page && !page.reference && slideCount) slide = 1;
     if (typeof slide === 'number' || (slide !== 'diagram' && slide !== 'reference')) {
       slide = slideCount ? Math.max(1, Math.min(slideCount, Number(slide) || 1)) : 'reference';
@@ -87,8 +87,9 @@
     if (onPath.length) go(deck.path[direction > 0 ? onPath[onPath.length - 1] + 1 : onPath[0] - 1] || null);
   };
 
-  // Up to the enclosing diagram: from a slide, the diagram its strip shows; from a diagram, the one
-  // around it; from a page off the path, back to the last stop on it.
+  // Up to the enclosing diagram: from a slide, the diagram its strip shows (or, when that block draws
+  // none, the nearest one above it); from a diagram, the one around it; from a page off the path,
+  // back to the last stop on it.
   present.up = function () {
     if (!shown || !deck.root) return;
     const node = deck.nodeOf(shown.page);
@@ -96,10 +97,13 @@
       go(lastOnPath || { page: deck.root.id, slide: 'diagram' });
       return;
     }
-    const enclosing = shown.slide === 'diagram' || node.parent ? node.parent : node;
-    if (!enclosing) return; // the top diagram
-    upFrom = enclosing === node ? null : node;
-    go({ page: enclosing.id, slide: 'diagram' });
+    let target = shown.slide === 'diagram' || node.parent ? node.parent : node;
+    while (target && !target.diagram) target = target.parent;
+    if (!target) return; // the top diagram
+    let child = node;
+    while (child && child.parent !== target) child = child.parent;
+    upFrom = child; // null from the top block's own slides
+    go({ page: target.id, slide: 'diagram' });
   };
 
   // `p`: into present mode at the slide being read (else where `p` last left this page, else the
@@ -177,7 +181,8 @@
     const items = [];
     if (enclosing) {
       deck.blocksAbove(enclosing).forEach((ancestor) => {
-        items.push(el('button', { type: 'button', class: 'strip-crumb', text: ancestor.label, onclick: () => go({ page: ancestor.id, slide: 'diagram' }) }));
+        items.push(el('button', { type: 'button', class: 'strip-crumb', text: ancestor.label,
+          onclick: () => go(ancestor.diagram ? { page: ancestor.id, slide: 'diagram' } : firstStopOf(ancestor)) }));
         items.push(el('span', { class: 'strip-separator', 'aria-hidden': 'true', text: '›' }));
       });
       items.push(el('ol', { class: 'strip-blocks' }, enclosing.blocks.map((block) => {
@@ -188,7 +193,7 @@
         if (block.returns) classes.push('returns');
         return el('li', null, el('button', {
           type: 'button', class: classes.join(' '), text: block.label, title: blockPage ? model.plainText(blockPage.title) : null,
-          style: { '--kind': blockPage ? model.kindColour(blockPage.kind) : 'var(--ink-3)' }, onclick: () => go(firstStopOf(block))
+          style: { '--group': deck.groupColour(block.group) || 'var(--ink-2)' }, onclick: () => go(firstStopOf(block))
         }));
       })));
     } else {
@@ -301,6 +306,11 @@
         shown = null;
         frame.clear(canvas);
       }
+      return;
+    }
+    const routeNode = deck.nodeOf(route.page);
+    if (routeNode && !routeNode.page && !routeNode.diagram) {
+      go(firstStopOf(routeNode), { step: true }); // a block with neither page nor diagram: its first block
       return;
     }
     const stop = stopFor(route);

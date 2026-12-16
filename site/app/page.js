@@ -117,15 +117,22 @@
     return body;
   }
 
-  // Every diagram of the deck, the top one first, then each block's that has blocks, depth first.
+  // Every diagram of the deck, the top one first, then each block's that draws one, depth first.
   function deckDiagrams() {
     const diagrams = [];
+    // A click opens the block's page; a block with no page shows its diagram, the band below; with neither, the
+    // page of its first block.
+    const onPick = (block) => {
+      const band = block.page ? null : article.querySelector('.deck-band[data-block="' + CSS.escape(block.id) + '"]');
+      if (band) band.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      else {
+        const first = WIKI.deck.firstStop(block);
+        const target = block.page || (first && WIKI.deck.nodeOf(first.page).page);
+        if (target) frame.go({ page: target });
+      }
+    };
     const add = (node) => {
-      if (!node.blocks.length) return;
-      // A click opens the block's page; a block with no page is only its diagram, the band below: there.
-      const onPick = (block) => (block.page ? frame.go({ page: block.page })
-        : article.querySelector('.deck-band[data-block="' + CSS.escape(block.id) + '"]').scrollIntoView({ block: 'start', behavior: 'smooth' }));
-      diagrams.push(el('div', { class: 'deck-band', 'data-block': node.id }, WIKI.deck.diagram(node, { title: WIKI.deck.diagramTitle(node), onPick: onPick })));
+      if (node.diagram) diagrams.push(el('div', { class: 'deck-band', 'data-block': node.id }, WIKI.deck.diagram(node, { title: WIKI.deck.diagramTitle(node), onPick: onPick })));
       node.blocks.forEach(add);
     };
     add(WIKI.deck.root);

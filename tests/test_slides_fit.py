@@ -1,4 +1,4 @@
-# ABOUTME: The fit check of the real wiki (data/, not the fixture: it checks the content): every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table, formula or code scrolling sideways, a strip that is not cut), and every label of every diagram of the deck must fit its block. A failure names the page and the slide.
+# ABOUTME: The fit check of the real wiki (data/, not the fixture: it checks the content): every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table, formula or code scrolling sideways, a strip that is not cut), and every label of every diagram of the deck must fit its block, every quantity its arrow and every row caption its row, and the diagram the canvas. A failure names the page and the slide.
 # ABOUTME: Entry point: `just slides-fit` (this check alone; `just slides-fit device rooftop-basis` limits it to those pages) or `just test-all` (with the rest of the browser suite).
 import os
 import unittest
@@ -28,13 +28,28 @@ _SLIDE_OVERFLOW = """() => {
   return found;
 }"""
 
-# Each block of the diagram on the canvas whose label is wider than its box.
-_LABEL_OVERFLOW = """() => Array.from(document.querySelectorAll('#present .deck-block')).flatMap((block) => {
-  const box = block.querySelector('.deck-block-box').getBBox();
-  const label = block.querySelector('.deck-block-label').getBBox();
-  return label.width > box.width - 8 || label.height > box.height - 8
-    ? ['block "' + block.getAttribute('aria-label') + '": its label is ' + Math.round(label.width) + ' px wide in a box of ' + Math.round(box.width)] : [];
-})"""
+# What does not fit on the diagram on the canvas: a block's label wider or taller than its box, a quantity on an
+# arrow or a row's caption wider than its room, the diagram taller than the canvas leaves it.
+_LABEL_OVERFLOW = """() => {
+  const found = Array.from(document.querySelectorAll('#present .deck-block')).flatMap((block) => {
+    const box = block.querySelector('.deck-block-box').getBBox();
+    const label = block.querySelector('.deck-block-label').getBBox();
+    return label.width > box.width - 8 || label.height > box.height - 8
+      ? ['block "' + block.getAttribute('aria-label') + '": its label is ' + Math.round(label.width) + ' × ' + Math.round(label.height)
+         + ' px in a box of ' + Math.round(box.width) + ' × ' + Math.round(box.height)] : [];
+  });
+  for (const room of document.querySelectorAll('#present .deck-diagram foreignObject')) {
+    const content = room.firstElementChild;
+    if (content.scrollWidth > room.width.baseVal.value + 1) {
+      found.push((content.matches('.deck-carries') ? 'the quantity "' : 'the row caption "') + content.textContent + '" is '
+                 + content.scrollWidth + ' px wide in a room of ' + Math.round(room.width.baseVal.value));
+    }
+  }
+  const diagram = document.querySelector('#present .deck-diagram');
+  const shown = diagram.getBoundingClientRect().height, drawn = diagram.viewBox.baseVal.height * diagram.getBoundingClientRect().width / 1600;
+  if (drawn > shown + 1) found.push('the diagram is ' + Math.round(drawn) + ' px tall where the canvas leaves ' + Math.round(shown));
+  return found;
+}"""
 
 
 class SlidesFit(BrowserCase):

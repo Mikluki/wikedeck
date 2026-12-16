@@ -1,22 +1,35 @@
 /* ABOUTME: The deck's diagrams (in present mode and on the page the deck starts on) and present mode: the overlay over the whole window, the 16:9 canvas scaled into it (present.js), the strip over a slide, a slide's text, figure and demo sized to the canvas, a reference part scrolling inside it, the quiet controls in the corner. */
 /* ABOUTME: Entry point: linked by site/index.html after page.css; sizes on the canvas are in its own px (1600 × 900 before scaling), so they never follow the page's text size. */
 
-/* ==== a diagram (deck.js): blocks left to right, arrows between, a returning block under them ==== */
+/* ==== a diagram (deck.js): rows of blocks left to right, stacked top to bottom; arrows carrying their quantities ==== */
 
 .deck-diagram { display: block; width: 100%; height: auto; font-family: var(--font); overflow: visible; }
 .deck-title { fill: var(--ink-3); font-size: 26px; font-weight: 700; letter-spacing: 0.08em; }
+/* A block's colour is its group's (--group, deck.js: a --term-<n> token), neutral ink without one. */
 .deck-block { cursor: pointer; outline: none; }
-.deck-block-box { fill: var(--surface); stroke: var(--kind); stroke-width: 3; }
-.deck-block-behind { fill: var(--surface-2); stroke: var(--kind); stroke-width: 2; }
+.deck-block-box { fill: var(--surface); stroke: var(--group); stroke-width: 3; }
+.deck-block-behind { fill: var(--surface-2); stroke: var(--group); stroke-width: 2; }
 .deck-block-label { fill: var(--ink); font-weight: 650; }
 .deck-block:hover .deck-block-box, .deck-block:focus-visible .deck-block-box { fill: var(--surface-2); }
 .deck-block:focus-visible .deck-block-box { stroke-width: 5; }
 .deck-block.missing .deck-block-box { stroke-dasharray: 10 8; }
-/* The block the forward key enters; one already visited drawn faint. */
-.deck-block.lit .deck-block-box { stroke: var(--accent); stroke-width: 6; fill: var(--accent-soft); }
+/* The block the forward key enters, in its own colour; one already visited drawn faint. */
+.deck-block.lit .deck-block-box { stroke-width: 6; fill: color-mix(in srgb, var(--group) 18%, var(--surface)); }
 .deck-block.dimmed { opacity: 0.4; }
 .deck-arrow { fill: none; stroke: var(--ink-3); stroke-width: 3; }
 .deck-arrowhead { fill: var(--ink-3); }
+/* From the end of one row to the start of the next: kept quiet, the rows' order and not a flow. */
+.deck-elbow { stroke-width: 2; opacity: 0.5; }
+/* What a block hands to the next, over its arrow; a row's caption over its row. */
+.deck-carries { font-size: 26px; line-height: 40px; color: var(--ink-2); text-align: center; white-space: nowrap; }
+.deck-carries-beside { text-align: left; }
+.deck-row-caption { font-size: 22px; line-height: 34px; font-weight: 700; letter-spacing: 0.03em; color: var(--ink-3); white-space: nowrap; }
+.deck-legend-name { fill: var(--ink-2); font-size: 22px; }
+.deck-legend-swatch { fill: color-mix(in srgb, var(--group) 18%, var(--surface)); stroke: var(--group); stroke-width: 2.5; }
+.deck-legend-stack rect { fill: var(--surface); stroke: var(--ink-3); stroke-width: 2; }
+/* deck.js measures a label, a quantity or a legend name in these, out of sight. */
+.deck-measure { position: absolute; left: -10000px; top: 0; visibility: hidden; white-space: nowrap; font-family: var(--font); }
+.deck-measure-label { font-size: 100px; font-weight: 650; }
 
 /* On the deck's first page in reading mode: one band per diagram, top to bottom, as wide as the column. */
 .deck-band { margin: 0.6em 0 1.6em; }
@@ -33,7 +46,8 @@
 }
 
 /* A diagram fills the canvas, centred. */
-.present-diagram { flex: 1; min-height: 0; display: flex; align-items: center; padding: 0 0 40px; }
+.present-diagram { flex: 1; min-height: 0; display: flex; align-items: center; padding: 0 0 24px; }
+.present-diagram .deck-diagram { max-height: 100%; }
 
 /* The strip: the enclosing diagram in one thin line at the top. */
 .present-strip {
@@ -48,7 +62,7 @@
 .strip-blocks li + li::before { content: "→"; color: var(--ink-3); margin: 0 4px; }
 .strip-blocks li:has(> .returns)::before { content: "↺"; margin-left: 14px; }
 .strip-block { border-bottom: 3px solid transparent !important; border-radius: 6px 6px 0 0 !important; }
-.strip-block.lit { color: var(--ink) !important; font-weight: 700; background: var(--accent-soft) !important; border-bottom-color: var(--accent) !important; }
+.strip-block.lit { color: var(--ink) !important; font-weight: 700; background: color-mix(in srgb, var(--group) 18%, transparent) !important; border-bottom-color: var(--group) !important; }
 .strip-block.dimmed { opacity: 0.45; }
 .strip-page { font-weight: 650; color: var(--ink); border-left: 4px solid var(--kind); padding-left: 10px; overflow: hidden; text-overflow: ellipsis; }
 .strip-where { color: var(--ink-3); font-size: 0.9em; }
