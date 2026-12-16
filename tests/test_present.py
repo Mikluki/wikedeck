@@ -1,12 +1,12 @@
-# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (plain boxes, the lit one in the accent, a returning block, quantities on the arrows, rows, a parent with no diagram, an equation its blocks answer, placeholders), the arrows walking the talk's path end to end, the top diagram again before each top-level block lit on it, `g` `G` to the first and last stop and the walk on from every way of jumping (g, G, a click, an address), ↑ back, Esc doing nothing, the diagram's title as a slide's heading, groups drawn as frames around their blocks, the status line (the top-level block and the slide's number, Backup off the talk), the corner's controls shown while the pointer moves, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), page links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
+# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (plain boxes, the lit one in the accent, a returning block, quantities on the arrows, rows, a parent with no diagram, an equation its blocks answer, placeholders), the arrows walking the talk's path end to end (a page's slides, then its diagram, then its blocks: the top page's setup slides open the talk), the top diagram again before each top-level block lit on it, `g` `G` to the first and last stop and the walk on from every way of jumping (g, G, a click, an address), ↑ back, Esc doing nothing, the diagram's title as a slide's heading, groups drawn as frames around their blocks, the status line (the top-level block and the slide's number, the top's label on its page's slides, Backup off the talk), the corner's controls shown while the pointer moves, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), page links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
 # ABOUTME: Entry point: `just test-all` (with the rest of the browser suite); under plain `just test` it skips.
 import unittest
 from pathlib import Path
 
 from browser_case import BrowserCase
-from site_fixture import PRESENT_OVERRIDES, tall_demo, write_data
+from site_fixture import PAGES, PRESENT_OVERRIDES, tall_demo, write_data
 
-# The talk's path over the fixture's deck (site_fixture.PRESENT_OVERRIDES).
+# The talk's path over the fixture's deck (site_fixture.PRESENT_OVERRIDES); its top page has no slides, so the walk opens on the top diagram.
 PATH = ["#p=first-argument&s=diagram", "#p=p-bit-array&s=1", "#p=p-bit-array&s=2", "#p=first-argument&s=diagram&lit=gibbs-sweep",
         "#p=gibbs-sweep&s=diagram", "#p=clock-tree&s=1", "#p=first-argument&s=diagram&lit=open-question", "#p=open-question&s=reference"]
 DEMO_HEIGHT = 1200  # taller than the canvas, so it must scale down
@@ -125,7 +125,7 @@ class Present(BrowserCase):
         self.assertEqual(self.diagram_blocks(), [["Array", ""], ["Sweep", "lit"], ["Question", ""]])
         self.press("ArrowRight")  # forward enters the lit block
         self.assertEqual(self.hash(), PATH[4])
-        self.present("p=first-argument&s=diagram&lit=p-bit-array")  # the opening diagram serves the first block: no stop of its own
+        self.present("p=first-argument&s=diagram&lit=p-bit-array")  # the top diagram unlit serves the first block: no stop of its own
         self.assertEqual(self.hash(), PATH[0])
         self.assertEqual(self.page.locator("#present .deck-diagram").count(), 1)
         self.page.click("#present .deck-block[aria-label='Question']")  # a click still goes to the block itself
@@ -751,6 +751,57 @@ class PresentGroups(BrowserCase):
         self.assertEqual(walked, PATH)
         self.present("p=p-bit-array&s=2")
         self.assertEqual(self.status(), "Array 2")
+
+class PresentSetupSlides(BrowserCase):
+    """The fixture's deck with a top label and slides on its top page and on the sweep's: each page's slides lead up to
+    its diagram, so the talk opens on the setup slides, then the top diagram, then the first block."""
+
+    present, settled, press, hash, diagram_blocks, status = (Present.present, Present.settled, Present.press, Present.hash,
+                                                             Present.diagram_blocks, Present.status)
+
+    SETUP_PATH = ["#p=first-argument&s=1", "#p=first-argument&s=2", PATH[0], PATH[1], PATH[2], PATH[3],
+                  "#p=gibbs-sweep&s=1", PATH[4], PATH[5], PATH[6], PATH[7]]
+
+    @classmethod
+    def data_root(cls, root: Path) -> Path:
+        story = PAGES["pages/story/first-argument.md"].replace("## Step two", "---\n\n## Step two")
+        sweep = PAGES["pages/algorithm/gibbs-sweep.md"].replace("+++\nOne sweep of", "+++\n## One sweep\n\nEach variable once.\n\n--- reference\n\nOne sweep of")
+        return write_data(root, {**PRESENT_OVERRIDES, "deck.toml": 'label = "Setup"\n' + PRESENT_OVERRIDES["deck.toml"],
+                                 "pages/story/first-argument.md": story, "pages/algorithm/gibbs-sweep.md": sweep,
+                                 "demos/share.html": tall_demo(DEMO_HEIGHT)})
+
+    def test_the_walk_opens_on_the_setup_slides_then_the_top_diagram_then_the_first_block(self):
+        self.present(PATH[5])
+        self.press("g")
+        self.assertEqual(self.hash(), self.SETUP_PATH[0])
+        walked = [self.hash()]
+        for _ in range(len(self.SETUP_PATH) - 1):
+            self.press("ArrowRight")
+            walked.append(self.hash())
+        self.assertEqual(walked, self.SETUP_PATH)
+        self.present(PATH[0])  # after the last setup slide, lit on the block forward enters
+        self.assertEqual(self.diagram_blocks(), [["Array", "lit"], ["Sweep", ""], ["Question", ""]])
+        self.press("ArrowLeft")
+        self.assertEqual(self.hash(), self.SETUP_PATH[1])
+        self.press("G")
+        self.assertEqual(self.hash(), PATH[-1])
+        self.press("g")
+        self.assertEqual(self.hash(), self.SETUP_PATH[0])
+
+    def test_the_setup_slides_read_setup_in_the_status_line(self):
+        for stop, status in (("p=first-argument&s=1", "Setup 1"), ("p=first-argument&s=2", "Setup 2"), ("p=p-bit-array&s=1", "Array 1"),
+                             ("p=gibbs-sweep&s=1", "Sweep 1"), ("p=clock-tree&s=1", "Sweep 2")):  # diagrams not counted
+            self.present(stop)
+            self.assertEqual(self.status(), status, stop)
+
+    def test_p_from_the_top_page_or_a_page_off_the_talk_opens_the_first_setup_slide(self):
+        for page_id in ("first-argument", "berkeley-ref"):  # the top page read at its diagrams, above its slides; off the talk with no slides
+            self.open("p=" + page_id)
+            self.page.keyboard.press("p")
+            self.settled()
+            self.assertEqual(self.hash(), self.SETUP_PATH[0], page_id)
+            self.page.keyboard.press("p")
+            self.page.wait_for_selector("#present", state="hidden")
 
 
 if __name__ == "__main__":

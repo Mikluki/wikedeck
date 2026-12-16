@@ -1,5 +1,5 @@
-// ABOUTME: Present mode: a fixed 16:9 canvas over the whole window, scaled to fit and letterboxed, showing one stop of the talk at a time: a diagram of the deck under its title set as a slide's heading (its blocks to click or enter), or a page's slide (one per screen, figures and demos scaled to fit) or reference part (scrolling inside the canvas) over a status line naming the part of the talk it belongs to (the top-level block and the slide's number in it, "Backup" off the talk); a slide's tables and term-card legends are sized to fit it and its content centred when it leaves room. The corner's controls show while the pointer moves.
-// ABOUTME: Entry point: VIEWER.present.mount(overlay) once; it follows the frame's route (`s` and `lit` in the URL); .toggle() (`p`: in at the slide being read, out at the place presented), .step(+1 or -1) along the talk's path, .jump(+1 or -1) to its first or last stop, .isActive(), .scrollBox() (the reference part's box, for j k d u).
+// ABOUTME: Present mode: a fixed 16:9 canvas over the whole window, scaled to fit and letterboxed, showing one stop of the talk at a time: a diagram of the deck under its title set as a slide's heading (its blocks to click or enter), or a page's slide (one per screen, figures and demos scaled to fit) or reference part (scrolling inside the canvas) over a status line naming the part of the talk it belongs to (the top-level block and the slide's number in it, the top's label on the talk's opening slides ("Setup 2"), "Backup" off the talk); a slide's tables and term-card legends are sized to fit it and its content centred when it leaves room. The corner's controls show while the pointer moves.
+// ABOUTME: Entry point: VIEWER.present.mount(overlay) once; it follows the frame's route (`s` and `lit` in the URL); .toggle() (`p`: in at the slide being read, out at the place presented), .step(+1 or -1) along the talk's path (the top page's slides, then the top diagram, then the blocks), .jump(+1 or -1) to its first or last stop, .isActive(), .scrollBox() (the reference part's box, for j k d u).
 (function () {
   'use strict';
   const VIEWER = window.VIEWER;
@@ -83,7 +83,7 @@
     if (onPath.length) go(deck.path[direction > 0 ? onPath[onPath.length - 1] + 1 : onPath[0] - 1] || null);
   };
 
-  // To the talk's first stop (-1), its opening diagram, or its last (+1).
+  // To the talk's first stop (-1), the top page's first slide or, with none, the top diagram; or to its last (+1).
   present.jump = function (direction) {
     if (present.isActive() && deck.path.length) go(deck.path[direction > 0 ? deck.path.length - 1 : 0]);
   };
@@ -108,7 +108,7 @@
     let stop = null;
     if (slideRead) stop = { page: page.id, slide: slideRead };
     else if (page && dropped && dropped.page === page.id) stop = dropped;
-    else if (deck.root) stop = { page: deck.root.id, slide: 'diagram' };
+    else if (deck.path.length) stop = deck.path[0];
     else if (page && page.slides.length) stop = { page: page.id, slide: 1 };
     if (stop) go(stop);
     else frame.toast('Nothing to present: this page has no slides and there is no deck.toml');
@@ -147,8 +147,9 @@
   }
 
   // The status line under a slide or reference part: the top-level block the stop belongs to and its
-  // number there ("Temperature 2"); a stop of the deck off the path (a reference part reached by a link),
-  // the block alone; a page not in the deck, "Backup".
+  // number there ("Temperature 2"), the top page's own slides under the top's label ("Setup 2"); a stop
+  // of the deck off the path (a reference part reached by a link), the block alone; a page not in the
+  // deck, "Backup".
   function statusView(stop) {
     const branch = deck.branchOf(stop);
     const status = branch ? branch.block.label + (branch.number ? ' ' + branch.number : '') : 'Backup';

@@ -180,13 +180,20 @@ class Deck(_Fixture):
         graph, errors = self.build({"deck.toml": DECK})
         self.assertEqual(list(errors), [])
         plain = {"carries": None, "row": None, "group": None, "shows": None, "term": None, "diagram": None, "returns": False, "blocks": []}
-        self.assertEqual(graph["deck"], {"id": "first-argument", "page": "first-argument", "diagram": "Fixture chain", "blocks": [
+        self.assertEqual(graph["deck"], {"id": "first-argument", "label": None, "page": "first-argument", "diagram": "Fixture chain", "blocks": [
             {**plain, "id": "p-bit-array", "label": "Array", "page": "p-bit-array", "carries": "s_i"},
             {**plain, "id": "gibbs-sweep", "label": "Sweep", "page": "gibbs-sweep", "carries": "h_i", "diagram": "Inside the sweep",
              "blocks": [{**plain, "id": "clock-tree", "label": "Clock", "page": "clock-tree"}]},
             {**plain, "id": "open-question", "label": "Question", "page": "open-question", "returns": True}]})
         self.assertIn("data/deck.toml: block 'Array': page 'p-bit-array' has no slides yet; present mode shows its reference part", errors.notes)
         self.assertIn("data/deck.toml: block 'Sweep': page 'gibbs-sweep' has no slides yet; present mode shows only its diagram", errors.notes)
+
+    def test_the_tops_label_names_its_pages_own_slides(self):
+        graph, errors = self.build({"deck.toml": 'label = "Setup"\n' + DECK})
+        self.assertEqual(list(errors), [])
+        self.assertEqual(graph["deck"]["label"], "Setup")
+        self.assertFails({"deck.toml": 'label = "The whole problem set up"\n' + DECK}, "the deck's label", "at most 3 words")
+        self.assertFails({"deck.toml": 'label = ""\n' + DECK}, "the deck's label")
 
     def test_a_block_with_blocks_may_name_no_page_and_is_named_by_its_labels_slug(self):
         graph, errors = self.build({"deck.toml": DECK.replace('label = "Sweep"\npage = "gibbs-sweep"', 'label = "The sweep"')})

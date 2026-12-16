@@ -842,7 +842,8 @@ def page_demos(page: dict, data_root: Path, linked_dir: Path | None, errors: Err
 
 # ==== the deck ====
 
-# data/deck.toml, the talk's map: a root (`page`, `diagram`, `blocks`) and, under it, blocks, each a `label`
+# data/deck.toml, the talk's map: a root (`page`, `diagram`, `blocks`, optionally a `label` naming its page's own
+# slides in present mode's status line) and, under it, blocks, each a `label`
 # and a `page`; optionally `carries` (TeX for what the block hands to the next, drawn on its outgoing arrow), `row`
 # (a caption: consecutive blocks with one caption form one row of their diagram), `group` (a name: consecutive
 # blocks of one row with one name are drawn inside one frame, the name at its top; visual only), `blocks` of its own (drawn as their `diagram` when it names one;
@@ -851,13 +852,13 @@ def page_demos(page: dict, data_root: Path, linked_dir: Path | None, errors: Err
 # across the top of its diagram in place of its label; its siblings may take a `term`'s colour, and their row
 # captions may colour its terms with `\term`.
 DECK_FILE = "deck.toml"
-DECK_ROOT_KEYS = ("page", "diagram", "blocks")
+DECK_ROOT_KEYS = ("label", "page", "diagram", "blocks")
 DECK_BLOCK_KEYS = ("label", "page", "carries", "row", "group", "shows", "term", "diagram", "blocks", "returns")
 DECK_LABEL_MAX_WORDS = 3
 
 
 def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dict:
-    """The deck as graph.json carries it: {id, page, diagram, blocks: [{id, label, page, carries, row, group, shows,
+    """The deck as graph.json carries it: {id, label, page, diagram, blocks: [{id, label, page, carries, row, group, shows,
     term, diagram, returns, blocks}]}.
 
     A block's `id` names it in the viewer's address: its page, or for a block with no page the slug of its label,
@@ -991,12 +992,18 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
         if key not in DECK_ROOT_KEYS:
             errors.add(where, f"unknown key {key!r}; the deck's top holds {listed(DECK_ROOT_KEYS)}")
     root_page = named_page(deck, "the deck's page")
+    root_label = deck.get("label")
+    if "label" in deck and (not isinstance(root_label, str) or not root_label.strip()
+                            or len(root_label.split()) > DECK_LABEL_MAX_WORDS or "\n" in root_label):
+        errors.add(where, f"the deck's label = {root_label!r}: at most {DECK_LABEL_MAX_WORDS} words on one line, never a sentence")
+        root_label = None
     if not isinstance(deck.get("diagram"), str) or not deck["diagram"].strip():
         errors.add(where, "needs diagram = \"<the name of the top diagram>\"")
     blocks = blocks_of(deck, "the deck") if deck.get("blocks") else []
     if not blocks:
         errors.add(where, "needs [[blocks]]: the blocks of the top diagram")
-    return {"id": root_page, "page": root_page, "diagram": str(deck.get("diagram", "")).strip(), "blocks": blocks}
+    return {"id": root_page, "label": root_label.strip() if isinstance(root_label, str) else None, "page": root_page,
+            "diagram": str(deck.get("diagram", "")).strip(), "blocks": blocks}
 
 
 # ==== build ====

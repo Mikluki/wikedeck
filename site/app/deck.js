@@ -1,4 +1,4 @@
-// ABOUTME: The talk's map (graph.json `deck`, from data/deck.toml): its tree of blocks with their parents; the talk's path, the tree depth first (a block with a diagram shows it, then its page's slides, or its reference part while it has none, then each of its blocks), the top diagram shown again before each of its blocks after the first, lit on the block entered; and a diagram, drawn from one block's blocks as SVG: plain boxes in rows left to right stacked top to bottom, what each block carries on its outgoing arrow, a group's blocks inside one named frame, the lit block marked; the title is the caller's; a block with neither page nor blocks a placeholder, drawn dashed and never walked.
+// ABOUTME: The talk's map (graph.json `deck`, from data/deck.toml): its tree of blocks with their parents; the talk's path, the tree depth first (a block's page's slides, then its diagram when it has one, the reference part standing in for the slides while a page has none and no diagram, then each of its blocks; so the talk opens on the top page's slides, which lead up to the top diagram), the top diagram shown again before each of its blocks after the first, lit on the block entered; and a diagram, drawn from one block's blocks as SVG: plain boxes in rows left to right stacked top to bottom, what each block carries on its outgoing arrow, a group's blocks inside one named frame, the lit block marked; the title is the caller's; a block with neither page nor blocks a placeholder, drawn dashed and never walked.
 // ABOUTME: Entry point: VIEWER.deck.build() once after the model; .root (null with no deck), .path (stops { page, slide, lit }: `page` a block's id, its page or, for a block with no page, its label's slug; `lit` only on the top diagram shown again, the id of the block it enters), .nodeOf(id), .stopIndex(stop), .branchOf(stop), .ancestors(node), .blocksAbove(node), .diagramTitle(node), .holds(node, stop), .isPlaceholder(node), .firstStop(node), .diagram(node, options).
 (function () {
   'use strict';
@@ -10,9 +10,9 @@
 
   let nodeByPage = {};
 
-  // A node: { id, label, page, carries, row, group, shows, term, diagram, returns, parent, blocks }; the root's label is its
-  // diagram's name. `id` names the node in a stop and the address: its page, or for a block with no page its label's
-  // slug (the build's).
+  // A node: { id, label, page, carries, row, group, shows, term, diagram, returns, parent, blocks }; the root's label
+  // names its page's own slides in the status line (deck.toml's top `label`), else it is its diagram's name. `id` names
+  // the node in a stop and the address: its page, or for a block with no page its label's slug (the build's).
   function adopt(entry, parent) {
     const node = { id: entry.id || entry.page, label: entry.label || entry.diagram, page: entry.page || null,
       carries: entry.carries || null, row: entry.row || null, group: entry.group || null, shows: entry.shows || null, term: entry.term || null, diagram: entry.diagram || null,
@@ -22,23 +22,23 @@
     return node;
   }
 
-  // A node's own stops: its diagram when it has one, then its page's slides; with neither, its reference part (a
-  // page that is missing too: present mode says so there); a block with no page and no diagram has none, its
-  // blocks being walked straight away.
+  // A node's own stops: its page's slides, then its diagram when it has one, so the slides lead up to the diagram
+  // that opens its blocks; with neither, its reference part (a page that is missing too: present mode says so there);
+  // a block with no page and no diagram has none, its blocks being walked straight away.
   function ownStops(node) {
     const page = model.page(node.page);
-    const stops = node.diagram ? [{ page: node.id, slide: 'diagram' }] : [];
-    (page ? page.slides : []).forEach((unused, index) => stops.push({ page: node.id, slide: index + 1 }));
+    const stops = (page ? page.slides : []).map((unused, index) => ({ page: node.id, slide: index + 1 }));
+    if (node.diagram) stops.push({ page: node.id, slide: 'diagram' });
     if (stops.length || !node.page) return stops; // no page: walked straight into its blocks, or a placeholder
     return [{ page: node.id, slide: 'reference' }];
   }
 
   const pathFrom = (node) => ownStops(node).concat(...node.blocks.map(pathFrom));
 
-  // The talk's path: the root's own stops, then each top-level block's. Entering a top-level block after the first
-  // with stops, the walk shows the top diagram again, lit on the block entered (`lit`, its id), so the audience sees
-  // where the talk turns; the talk's opening diagram serves the first. These stops share page and slide, so `lit`
-  // tells them apart, in a stop and in the address.
+  // The talk's path: the root's own stops (its page's slides, then the top diagram), then each top-level block's.
+  // Entering a top-level block after the first with stops, the walk shows the top diagram again, lit on the block
+  // entered (`lit`, its id), so the audience sees where the talk turns; the root's own top diagram, after its slides,
+  // serves the first. These stops share page and slide, so `lit` tells them apart, in a stop and in the address.
   function talkPath(root) {
     const path = ownStops(root);
     let entered = false;
@@ -324,6 +324,6 @@
 
     parts.splice(1, 0, ...frames);
     parts.push(...blockGroups);
-    return svg('svg', { class: 'deck-diagram', viewBox: '0 0 ' + width + ' ' + (bottom + 16), role: 'group', 'aria-label': node.label }, parts);
+    return svg('svg', { class: 'deck-diagram', viewBox: '0 0 ' + width + ' ' + (bottom + 16), role: 'group', 'aria-label': deck.diagramTitle(node) }, parts);
   };
 })();
