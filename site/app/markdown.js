@@ -1,4 +1,4 @@
-// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` MathML via temml, a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short).
+// ABOUTME: A page's Markdown to HTML through marked: `[[id]]`, `[[id#slug]]`, `[[#slug]]` and `|text` become page links, `[@key]` a citation, `$…$` and `$$…$$` MathML via temml (a formula opening with a script glued to the word before it), a figure the file for the reader's theme, a demo (an image whose file is .html) a sandboxed iframe told the theme, a table a box that scrolls sideways, a heading an anchor, a `> [!NOTE] summary` blockquote a details fold (open when short).
 // ABOUTME: Entry points: WIKI.markdown.render(text, page) for a page body, .inline(text, page) for a one-line field with links, .mathHtml(text) for a plain field (escaped text, its `$…$` as math).
 (function () {
   'use strict';
@@ -17,12 +17,19 @@
   const DISPLAY_MATH_BLOCK = /^\$\$([\s\S]+?)\$\$[^\S\n]*(?:\n+|$)/;
   const UNESCAPED_DOLLAR = /(?<!\\)\$/;
 
+  // An inline formula that opens with a script (`K$^{-1}$`, `m$^2$`) is the exponent or index of the word right before
+  // it; the browser may break a line between text and a formula, so glueScripts wraps the two in one unbreakable span.
+  const SCRIPT_FIRST = /^\s*[\^_]/;
+  const SCRIPT_OF_WORD = /([^\s<>;]+)(<math data-script-of-word=""[\s\S]*?<\/math>)/g;
+  const glueScripts = (html) => html.replace(SCRIPT_OF_WORD, '<span class="script-of-word">$1$2</span>');
+
   // A formula temml cannot read shows as its source, marked .math-error, never dropped.
   function renderMath(token) {
     try {
       if (!window.temml) throw new Error('temml is not loaded');
       const mathml = window.temml.renderToString(token.tex, { displayMode: token.displayMode, throwOnError: true });
-      return token.displayMode ? '<div class="math-display">' + mathml + '</div>' : mathml;
+      if (token.displayMode) return '<div class="math-display">' + mathml + '</div>';
+      return SCRIPT_FIRST.test(token.tex) ? mathml.replace(/^<math/, '<math data-script-of-word=""') : mathml;
     } catch (error) {
       return '<code class="math-error" title="' + escapeHtml(error.message) + '">' + escapeHtml(token.raw.trim()) + '</code>';
     }
@@ -39,7 +46,7 @@
         renderMath({ raw: formula[0], tex: formula[0].slice(1, -1), displayMode: false });
       last = formula.index + formula[0].length;
     }
-    return html + plainPart(source.slice(last));
+    return glueScripts(html + plainPart(source.slice(last)));
   };
 
   // ==== links and citations ====
@@ -195,7 +202,7 @@
 
   const parser = window.marked && window.marked.Marked
     ? new window.marked.Marked({ gfm: true, breaks: false, extensions: extensions, renderer: renderer,
-      hooks: { emStrongMask: maskMath, postprocess: wrapTables } })
+      hooks: { emStrongMask: maskMath, postprocess: (html) => glueScripts(wrapTables(html)) } })
     : null;
 
   markdown.render = function (text, page) {

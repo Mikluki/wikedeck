@@ -148,6 +148,19 @@ class Viewer(unittest.TestCase):
             shown = self.page.evaluate("Array.from(document.querySelectorAll('.page-body [data-slug]')).map((h) => h.dataset.slug)")
             self.assertEqual(shown, [heading["slug"] for heading in page["headings"]], page["id"])
 
+    def test_a_unit_exponent_stays_on_the_line_of_its_word(self):
+        self.open("p=berkeley-ref")
+        self.page.evaluate("document.querySelector('[data-slug=\"results\"] + .fold-body p').style.width = '3em'")
+        glued = self.page.evaluate("""() => Array.from(document.querySelectorAll('[data-slug="results"] + .fold-body .script-of-word')).map((span) => {
+          const word = document.createRange();
+          word.selectNodeContents(span.firstChild);
+          return { text: span.firstChild.textContent, wordTop: Math.round(word.getBoundingClientRect().top),
+                   scriptTop: Math.round(span.querySelector('math').getBoundingClientRect().top) };
+        })""")
+        self.assertEqual([entry["text"] for entry in glued], ["m", "K"])
+        for entry in glued:
+            self.assertAlmostEqual(entry["wordTop"], entry["scriptTop"], delta=6, msg=entry)
+
     def test_math_links_and_figures_render(self):
         self.open("p=gibbs-sweep")
         self.assertGreaterEqual(self.page.locator(".page-body math").count(), 3)

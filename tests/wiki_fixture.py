@@ -1,4 +1,4 @@
-# ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers (a rerun among them), figures, a demo (also in a note) and notes), written to a temp dir for tests.
+# ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers (a rerun among them), a unit with exponents, figures, a demo (also in a note) and notes), written to a temp dir for tests.
 # ABOUTME: Entry point: write_data(root, overrides=None) -> the data dir; an override maps a path under data/ to new text (or None to delete it); tests never read the real data/.
 import struct
 import zlib
@@ -155,7 +155,7 @@ It feeds [[p-bit-array|the array]].
 
 ## Results
 
-Claims.
+Claims 600 W m$^{-1}$K$^{-1}$.
 ''',
     "pages/story/first-argument.md": '''+++
 title = "The first argument"
