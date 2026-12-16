@@ -80,7 +80,7 @@
 
 /* A reference part on the canvas scrolls in its own box, at a size read from a room's back. */
 .present-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; outline: none; }
-.present-reference { font-size: 24px; padding: 36px 84px 60px; }
+.present-reference { font-size: 24px; padding: 36px 84px 60px; --measure: 54em; }
 .present-reference .page-head { margin-bottom: 0.8em; }
 .present-reference img.figure { max-height: 640px; }
 
