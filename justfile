@@ -40,10 +40,15 @@ test:
 # takes the newest, whose browser may not be installed. 1.64.0 is the version the suite is known to pass with.
 # VIEWER_BROWSER_TESTS=required makes a missing Playwright or browser an error, never a silent skip. After moving
 # the pin, install its browser once: uv run --with playwright==<pin> playwright install chromium-headless-shell
-[doc('do the build and the viewer tests pass? (headless Chromium; fails if the browser suite cannot run)')]
+# pytest and pytest-xdist are pinned too, and run the suite in parallel. Worker preset for the target CPU, an Intel
+# Core Ultra 9 185H: six workers, one per performance core. Tests are dealt out one by one (worksteal: an idle
+# worker takes queued tests from a busy one), not by class, so each worker builds its own copy of a class's site
+# and browser; every copy lives in its own temp dir. On another machine pass `-n <its performance cores>`; `-n0`
+# runs serially, for debugging. -p no:cacheprovider keeps pytest from writing .pytest_cache/ into the repo.
+[doc('do the build and the viewer tests pass? (headless Chromium, six workers; fails if the browser suite cannot run; extra arguments go to pytest)')]
 [group('gate')]
-test-all:
-    VIEWER_BROWSER_TESTS=required PYTHONPATH=tools uv run --with playwright==1.64.0 python -m unittest discover -s tests
+test-all *args:
+    VIEWER_BROWSER_TESTS=required PYTHONPATH=tools uv run --with playwright==1.64.0 --with pytest==9.2.0 --with pytest-xdist==3.9.0 python -m pytest -q -p no:cacheprovider -n 6 --dist worksteal tests "$@"
 
 # The real deck's slides on the canvas (tests/test_slides_fit.py), with the browser test-all pins; a failure names
 # the page file and the slide. Page ids limit it to those pages.
