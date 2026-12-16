@@ -197,18 +197,27 @@ Nothing yet.
 ''',
 }
 
-# The talk's map over the fixture: a top diagram of three blocks, the last returning, the middle one holding one block.
+# The talk's map over the fixture: a top diagram of three blocks, the last returning, the middle one holding one block;
+# two groups (the returning block in none, the held block inheriting its parent's), two blocks saying what they carry.
 DECK = """page = "first-argument"
 diagram = "Fixture chain"
+
+[groups]
+bits = "Bits"
+time = "Timing"
 
 [[blocks]]
 label = "Array"
 page = "p-bit-array"
+group = "bits"
+carries = 's_i'
 
 [[blocks]]
 label = "Sweep"
 page = "gibbs-sweep"
+group = "time"
 diagram = "Inside the sweep"
+carries = 'h_i'
 
   [[blocks.blocks]]
   label = "Clock"
