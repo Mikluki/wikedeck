@@ -52,6 +52,9 @@
   position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0;
   display: flex; flex-direction: column; overflow: hidden; background: var(--bg);
 }
+/* A page answering an audience question (kind qa): the canvas faintly in its kind's colour (--kind-colour,
+   present.js), so the presenter spots it; the text keeps its own colours. */
+.present-canvas[data-kind="qa"] { background: color-mix(in srgb, var(--kind-colour) 10%, var(--bg)); }
 
 
 

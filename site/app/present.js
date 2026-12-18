@@ -277,6 +277,14 @@
     const node = deck.nodeOf(stop.page);
     const page = model.page(node ? node.page : stop.page);
     canvas.dataset.slide = String(stop.slide);
+    // The page's kind, on a slide or reference part (not a diagram): present.css washes a qa page's canvas in its
+    // kind's colour, so the presenter spots an answer to an audience question.
+    if (page && stop.slide !== 'diagram') {
+      canvas.dataset.kind = page.kind;
+      canvas.style.setProperty('--kind-colour', model.kindColour(page.kind));
+    } else {
+      delete canvas.dataset.kind;
+    }
     if (stop.slide === 'diagram') {
       frame.append(canvas, diagramView(deck.nodeOf(stop.page), stop));
     } else {

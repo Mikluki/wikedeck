@@ -1,4 +1,4 @@
-# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (plain boxes, the lit one in the accent, a returning block, quantities on the arrows, rows, a parent with no diagram, an equation its blocks answer, placeholders), the arrows walking the talk's path end to end (a page's slides, then its diagram, then its blocks: the top page's setup slides open the talk), the top diagram again before each top-level block lit on it, `g` `G` to the first and last stop and the walk on from every way of jumping (g, G, a click, an address), ↑ back, Esc doing nothing, the diagram's title as a slide's heading, groups drawn as frames around their blocks, the status line (the top-level block and the slide's number, the top's label on its page's slides, Backup off the talk), the corner's controls shown while the pointer moves, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), page links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
+# ABOUTME: Browser tests of present mode and of slides in reading mode, on the fixture with its deck and two pages in slides: `p` and the Present button in and out at the same place, the 16:9 canvas letterboxed, the diagrams drawn from the deck (plain boxes, the lit one in the accent, a returning block, quantities on the arrows, rows, a parent with no diagram, an equation its blocks answer, placeholders), the arrows walking the talk's path end to end (a page's slides, then its diagram, then its blocks: the top page's setup slides open the talk), the top diagram again before each top-level block lit on it, `g` `G` to the first and last stop and the walk on from every way of jumping (g, G, a click, an address), ↑ back, Esc doing nothing, the diagram's title as a slide's heading, groups drawn as frames around their blocks, the status line (the top-level block and the slide's number, the top's label on its page's slides, Backup off the talk), the corner's controls shown while the pointer moves, the page's title on a first slide that does not open with a heading, tables sized to fit and centred, content centred on a mostly empty slide, a short figure kept close to its line, a demo scaled to fit, a block with no page, term cards (a term and its legend symbol in one palette colour in both themes, on a slide fitted, printed, in the bundle), page links (to a slide, to a reference part) and Back, link hints on the canvas, the theme, a qa page's canvas washed in its kind's colour, the bundle; reading mode's slides, rules, Reference divider and the deck's diagrams on its first page.
 # ABOUTME: Entry point: `just test-all` (with the rest of the browser suite); under plain `just test` it skips.
 import unittest
 from pathlib import Path
@@ -195,6 +195,22 @@ class Present(BrowserCase):
         self.assertLess(boxes["bottom"], 40)
         self.assertLess(boxes["right"], 120)
         self.assertEqual(boxes["size"], "20px")
+
+    def test_a_qa_page_washes_the_canvas_in_its_kinds_colour(self):
+        canvas_kind = "document.querySelector('#present .present-canvas').dataset.kind || null"
+        canvas_background = "getComputedStyle(document.querySelector('#present .present-canvas')).backgroundColor"
+        self.present("p=p-bit-array&s=1")
+        self.assertEqual(self.page.evaluate(canvas_kind), "hardware")
+        plain = self.page.evaluate(canvas_background)
+        self.present("p=open-question&s=reference")
+        self.assertEqual(self.page.evaluate(canvas_kind), "open")  # a reference part carries its page's kind too
+        self.assertEqual(self.page.evaluate(canvas_background), plain)  # only qa is washed
+        self.present(PATH[0])
+        self.assertIsNone(self.page.evaluate(canvas_kind))  # a diagram has no kind
+        # The fixture has no qa kind: mark the canvas as one, in the hardware kind's colour.
+        self.page.evaluate("(() => { const canvas = document.querySelector('#present .present-canvas');"
+                           " canvas.dataset.kind = 'qa'; canvas.style.setProperty('--kind-colour', 'var(--cat-1)'); })()")
+        self.assertNotEqual(self.page.evaluate(canvas_background), plain)
 
     def test_the_corner_controls_show_only_while_the_pointer_moves(self):
         self.present(PATH[1])
