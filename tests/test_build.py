@@ -180,7 +180,7 @@ class Deck(_Fixture):
         graph, errors = self.build({"deck.toml": DECK})
         self.assertEqual(list(errors), [])
         plain = {"carries": None, "row": None, "group": None, "shows": None, "term": None, "diagram": None, "returns": False, "blocks": []}
-        self.assertEqual(graph["deck"], {"id": "first-argument", "label": None, "page": "first-argument", "diagram": "Fixture chain", "blocks": [
+        self.assertEqual(graph["deck"], {"id": "first-argument", "label": None, "page": "first-argument", "diagram": "Fixture chain", "diagram_first": False, "blocks": [
             {**plain, "id": "p-bit-array", "label": "Array", "page": "p-bit-array", "carries": "s_i"},
             {**plain, "id": "gibbs-sweep", "label": "Sweep", "page": "gibbs-sweep", "carries": "h_i", "diagram": "Inside the sweep",
              "blocks": [{**plain, "id": "clock-tree", "label": "Clock", "page": "clock-tree"}]},
@@ -194,6 +194,12 @@ class Deck(_Fixture):
         self.assertEqual(graph["deck"]["label"], "Setup")
         self.assertFails({"deck.toml": 'label = "The whole problem set up"\n' + DECK}, "the deck's label", "at most 3 words")
         self.assertFails({"deck.toml": 'label = ""\n' + DECK}, "the deck's label")
+
+    def test_diagram_first_opens_the_talk_on_the_top_diagram(self):
+        graph, errors = self.build({"deck.toml": 'diagram_first = true\n' + DECK})
+        self.assertEqual(list(errors), [])
+        self.assertIs(graph["deck"]["diagram_first"], True)
+        self.assertFails({"deck.toml": 'diagram_first = "yes"\n' + DECK}, "diagram_first = 'yes' must be true or false")
 
     def test_a_block_with_blocks_may_name_no_page_and_is_named_by_its_labels_slug(self):
         graph, errors = self.build({"deck.toml": DECK.replace('label = "Sweep"\npage = "gibbs-sweep"', 'label = "The sweep"')})

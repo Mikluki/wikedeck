@@ -820,5 +820,36 @@ class PresentSetupSlides(BrowserCase):
             self.page.wait_for_selector("#present", state="hidden")
 
 
+class PresentDiagramFirst(BrowserCase):
+    """The fixture's deck with `diagram_first` and slides on its top page: the talk opens on the top diagram, then the top
+    page's slides, then enters the first block through the diagram again, lit on it."""
+
+    present, settled, press, hash, diagram_blocks, status = (Present.present, Present.settled, Present.press, Present.hash,
+                                                             Present.diagram_blocks, Present.status)
+
+    FIRST_PATH = [PATH[0], "#p=first-argument&s=1", "#p=first-argument&s=2", "#p=first-argument&s=diagram&lit=p-bit-array", *PATH[1:]]
+
+    @classmethod
+    def data_root(cls, root: Path) -> Path:
+        story = PAGES["pages/story/first-argument.md"].replace("## Step two", "---\n\n## Step two")
+        return write_data(root, {**PRESENT_OVERRIDES, "deck.toml": 'label = "Setup"\ndiagram_first = true\n' + PRESENT_OVERRIDES["deck.toml"],
+                                 "pages/story/first-argument.md": story, "demos/share.html": tall_demo(DEMO_HEIGHT)})
+
+    def test_the_walk_opens_on_the_top_diagram_then_the_top_slides_then_the_first_block_lit(self):
+        self.present(PATH[5])
+        self.press("g")
+        self.assertEqual(self.hash(), self.FIRST_PATH[0])
+        self.assertEqual(self.diagram_blocks(), [["Array", ""], ["Sweep", ""], ["Question", ""]])  # the next stop is the top page's own slide
+        walked = [self.hash()]
+        for _ in range(len(self.FIRST_PATH) - 1):
+            self.press("ArrowRight")
+            walked.append(self.hash())
+        self.assertEqual(walked, self.FIRST_PATH)
+        self.present(self.FIRST_PATH[3])
+        self.assertEqual(self.diagram_blocks(), [["Array", "lit"], ["Sweep", ""], ["Question", ""]])
+        self.present("p=first-argument&s=2")
+        self.assertEqual(self.status(), "Setup 2")
+
+
 if __name__ == "__main__":
     unittest.main()

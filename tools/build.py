@@ -852,13 +852,13 @@ def page_demos(page: dict, data_root: Path, linked_dir: Path | None, errors: Err
 # across the top of its diagram in place of its label; its siblings may take a `term`'s colour, and their row
 # captions may colour its terms with `\term`.
 DECK_FILE = "deck.toml"
-DECK_ROOT_KEYS = ("label", "page", "diagram", "blocks")
+DECK_ROOT_KEYS = ("label", "page", "diagram", "diagram_first", "blocks")
 DECK_BLOCK_KEYS = ("label", "page", "carries", "row", "group", "shows", "term", "diagram", "blocks", "returns")
 DECK_LABEL_MAX_WORDS = 3
 
 
 def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dict:
-    """The deck as graph.json carries it: {id, label, page, diagram, blocks: [{id, label, page, carries, row, group, shows,
+    """The deck as graph.json carries it: {id, label, page, diagram, diagram_first, blocks: [{id, label, page, carries, row, group, shows,
     term, diagram, returns, blocks}]}.
 
     A block's `id` names it in the viewer's address: its page, or for a block with no page the slug of its label,
@@ -999,11 +999,16 @@ def check_deck(deck: dict, where: str, pages_by_id: dict, errors: Errors) -> dic
         root_label = None
     if not isinstance(deck.get("diagram"), str) or not deck["diagram"].strip():
         errors.add(where, "needs diagram = \"<the name of the top diagram>\"")
+    # The talk opens on the top page's slides, which lead up to the top diagram; diagram_first opens it on the diagram.
+    diagram_first = deck.get("diagram_first", False)
+    if not isinstance(diagram_first, bool):
+        errors.add(where, f"diagram_first = {diagram_first!r} must be true or false")
+        diagram_first = False
     blocks = blocks_of(deck, "the deck") if deck.get("blocks") else []
     if not blocks:
         errors.add(where, "needs [[blocks]]: the blocks of the top diagram")
     return {"id": root_page, "label": root_label.strip() if isinstance(root_label, str) else None, "page": root_page,
-            "diagram": str(deck.get("diagram", "")).strip(), "blocks": blocks}
+            "diagram": str(deck.get("diagram", "")).strip(), "diagram_first": diagram_first, "blocks": blocks}
 
 
 # ==== build ====

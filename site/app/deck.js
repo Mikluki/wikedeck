@@ -10,25 +10,26 @@
 
   let nodeByPage = {};
 
-  // A node: { id, label, page, carries, row, group, shows, term, diagram, returns, parent, blocks }; the root's label
+  // A node: { id, label, page, carries, row, group, shows, term, diagram, diagram_first, returns, parent, blocks }; the root's label
   // names its page's own slides in the status line (deck.toml's top `label`), else it is its diagram's name. `id` names
   // the node in a stop and the address: its page, or for a block with no page its label's slug (the build's).
   function adopt(entry, parent) {
     const node = { id: entry.id || entry.page, label: entry.label || entry.diagram, page: entry.page || null,
       carries: entry.carries || null, row: entry.row || null, group: entry.group || null, shows: entry.shows || null, term: entry.term || null, diagram: entry.diagram || null,
-      returns: Boolean(entry.returns), parent: parent, blocks: [] };
+      diagram_first: Boolean(entry.diagram_first), returns: Boolean(entry.returns), parent: parent, blocks: [] };
     nodeByPage[node.id] = node;
     node.blocks = (entry.blocks || []).map((block) => adopt(block, node));
     return node;
   }
 
   // A node's own stops: its page's slides, then its diagram when it has one, so the slides lead up to the diagram
-  // that opens its blocks; with neither, its reference part (a page that is missing too: present mode says so there);
-  // a block with no page and no diagram has none, its blocks being walked straight away.
+  // that opens its blocks (the root with `diagram_first`: the diagram, then the slides); with neither, its reference
+  // part (a page that is missing too: present mode says so there); a block with no page and no diagram has none, its
+  // blocks being walked straight away.
   function ownStops(node) {
     const page = model.page(node.page);
     const stops = (page ? page.slides : []).map((unused, index) => ({ page: node.id, slide: index + 1 }));
-    if (node.diagram) stops.push({ page: node.id, slide: 'diagram' });
+    if (node.diagram) stops[node.diagram_first ? 'unshift' : 'push']({ page: node.id, slide: 'diagram' });
     if (stops.length || !node.page) return stops; // no page: walked straight into its blocks, or a placeholder
     return [{ page: node.id, slide: 'reference' }];
   }
@@ -38,10 +39,12 @@
   // The talk's path: the root's own stops (its page's slides, then the top diagram), then each top-level block's.
   // Entering a top-level block after the first with stops, the walk shows the top diagram again, lit on the block
   // entered (`lit`, its id), so the audience sees where the talk turns; the root's own top diagram, after its slides,
-  // serves the first. These stops share page and slide, so `lit` tells them apart, in a stop and in the address.
+  // serves the first. With `diagram_first` the root's slides stand between that diagram and the first block, so the
+  // first is entered through the lit diagram too. These stops share page and slide, so `lit` tells them apart, in a
+  // stop and in the address.
   function talkPath(root) {
     const path = ownStops(root);
-    let entered = false;
+    let entered = root.diagram_first && path.length > 1;
     for (const block of root.blocks) {
       const stops = pathFrom(block);
       if (!stops.length) continue;
