@@ -5,11 +5,11 @@
   const VIEWER = window.VIEWER;
   const model = (VIEWER.model = {});
 
-  // Inline math as pandoc reads it, the build's rule too (tools/build.py INLINE_MATH): `$` opens
+  // Inline math as pandoc reads it, the build's rule too (build.py INLINE_MATH): `$` opens
   // before a non-space and closes after one, never right before a digit; `\$` is a dollar sign.
   model.INLINE_MATH = /(?<!\\)\$(?=[^\s$])(?:\\[\s\S]|[^\\$])*?(?<=[^\s\\])\$(?!\d)/g;
 
-  // A heading's anchor, as tools/build.py `slug` makes it: accents folded, other non-ASCII
+  // A heading's anchor, as build.py `slug` makes it: accents folded, other non-ASCII
   // dropped, lower case, each run of anything but a-z and 0-9 one `-`, none at either end.
   model.slug = (text) => String(text).normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

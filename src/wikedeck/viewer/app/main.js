@@ -1,5 +1,5 @@
 // ABOUTME: Boots the viewer: reads window.GRAPH, builds the model and the deck, reads the route and preferences, mounts the page, present mode, quick-open, the mentions pane and the keys, and wires the top line.
-// ABOUTME: Entry point: runs on load (the last script); no graph shows one message instead of the page, and a failed rebuild (tools/serve.py) shows its errors over the last good one.
+// ABOUTME: Entry point: runs on load (the last script); no graph shows one message instead of the page, and a failed rebuild (`wikedeck serve`) shows its errors over the last good one.
 (function () {
   'use strict';
   const VIEWER = window.VIEWER;
@@ -31,7 +31,7 @@
 
   function boot() {
     if (!window.GRAPH || !Array.isArray(window.GRAPH.pages)) {
-      fatal('No deck data. Run tools/build.py (or tools/serve.py) first.' + ((window.GRAPH_ERRORS || []).length ? '\n\n' + window.GRAPH_ERRORS.join('\n') : ''));
+      fatal('No deck data. Run wikedeck build (or wikedeck serve) in the content repository first.' + ((window.GRAPH_ERRORS || []).length ? '\n\n' + window.GRAPH_ERRORS.join('\n') : ''));
       return;
     }
     VIEWER.model.build(window.GRAPH);

@@ -1,0 +1,19 @@
+[project]
+name = "wikedeck"
+version = "0.1.0"
+description = "Long, cross-linked pages that are also a talk: a strict build and a viewer with a present mode."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+# Playwright is pinned: each release drives only its own Chromium build, and an unpinned one takes the newest, whose
+# browser may not be installed. 1.64.0 is the version the suite is known to pass with. After moving the pin, install
+# its browser once: uvx --from playwright==<pin> playwright install chromium-headless-shell
+browser = ["playwright==1.64.0"]
+
+[project.scripts]
+wikedeck = "wikedeck.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.10"]
+build-backend = "uv_build"

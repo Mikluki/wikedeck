@@ -1,5 +1,5 @@
-# ABOUTME: Unit tests of tools/build.py on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures, demos), every error it must fail on, the site it writes (with the repo root, figures and demos) and the bundle (without the root, demos inlined); also serve.py's rebuild (the build code as on disk, a broken build.py an error), URL and detached browser opener and check_refs's offline checks.
-# ABOUTME: Entry point: `PYTHONPATH=tools python3 -m unittest discover -s tests`; never reads or writes the real data/ or site/data/.
+# ABOUTME: Unit tests of the build (wikedeck.build) on the fixture tree: what it derives (mentions, mentioned-by, headings and slugs, refs, figures, demos), every error it must fail on, the site it writes (with the repo root, figures and demos) and the bundle (without the root, demos inlined); also serve's rebuild (the build code as on disk, a broken build.py an error), URL and detached browser opener and check_refs's offline checks.
+# ABOUTME: Entry point: `just test` in wikedeck; never reads or writes a content repository.
 import json
 import re
 import shutil
@@ -9,10 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import bib
-import build
-import check_refs
-import serve
+from wikedeck import bib, build, check_refs, serve
 from site_fixture import DECK, DEMO, SCHEMA, write_data
 
 
@@ -622,14 +619,8 @@ class Writes(unittest.TestCase):
             graph, errors = build.build(write_data(root))
             self.assertEqual(list(errors), [])
             site = root / "site"
-            for relative in ("index.html", "style", "app", "vendor"):
-                source = build.SITE / relative
-                if source.is_dir():
-                    shutil.copytree(source, site / relative)
-                else:
-                    site.mkdir(exist_ok=True)
-                    (site / relative).write_bytes(source.read_bytes())
             build.Write.site(graph, site)
+            self.assertEqual((site / "index.html").read_bytes(), (build.VIEWER / "index.html").read_bytes())  # the viewer, copied
             written = json.loads((site / "data" / "graph.json").read_text(encoding="utf-8"))
             self.assertEqual(written["meta"]["counts"]["pages"], 6)
             # The repo root on this machine, for the viewer's `cc`; the bundle (sent to others) leaves it out.
@@ -653,36 +644,39 @@ class Writes(unittest.TestCase):
 
 
 class Serve(unittest.TestCase):
-    def deck_copy(self) -> Path:
-        """A temp repo: a copy of tools/, the fixture data/ and the stylesheet tokens the build reads."""
+    def deck_copy(self) -> tuple[Path, Path]:
+        """A temp content repository holding the fixture data/, and a copy of the wikedeck package that the build
+        subprocess imports first (PYTHONPATH), so a test can edit the build code as it would be edited on disk."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         root = Path(folder.name)
-        shutil.copytree(build.ROOT / "tools", root / "tools", ignore=shutil.ignore_patterns("__pycache__"))
-        write_data(root)
-        (root / "site" / "style").mkdir(parents=True)
-        shutil.copyfile(build.TOKENS_CSS, root / "site" / "style" / "tokens.css")
-        return root
+        package = root / "engine" / "wikedeck"
+        shutil.copytree(build.VIEWER.parent, package, ignore=shutil.ignore_patterns("__pycache__"))
+        patched = mock.patch.dict("os.environ", {"PYTHONPATH": str(package.parent)})
+        patched.start()
+        self.addCleanup(patched.stop)
+        content_root = root / "content"
+        write_data(content_root)
+        return content_root, package / "build.py"
 
     def test_a_rebuild_runs_the_build_code_as_it_is_on_disk_now(self):
-        root = self.deck_copy()
-        graph, errors = serve.rebuild(root)
+        content_root, build_py = self.deck_copy()
+        graph, errors = serve.rebuild(content_root)
         self.assertEqual(errors, [])
         self.assertEqual(graph["meta"]["counts"]["pages"], 6)
-        build_py = root / "tools" / "build.py"
         ending = "    graph.demo_sources = demo_sources\n    return graph, errors\n"
         source = build_py.read_text(encoding="utf-8")
         self.assertIn(ending, source)
         build_py.write_text(source.replace(ending, '    errors.add("data", "a rule added while serving")\n' + ending), encoding="utf-8")
-        graph, errors = serve.rebuild(root)
+        graph, errors = serve.rebuild(content_root)
         self.assertIsNone(graph)
         self.assertEqual(errors, ["data: a rule added while serving"])
-        self.assertEqual(serve.last_good(root / "site")["meta"]["counts"]["pages"], 6)  # the last good build stays
+        self.assertEqual(serve.last_good(content_root / "site")["meta"]["counts"]["pages"], 6)  # the last good build stays
 
     def test_a_build_py_that_does_not_parse_is_a_build_error(self):
-        root = self.deck_copy()
-        (root / "tools" / "build.py").write_text("def build(:\n", encoding="utf-8")
-        graph, errors = serve.rebuild(root)
+        content_root, build_py = self.deck_copy()
+        build_py.write_text("def build(:\n", encoding="utf-8")
+        graph, errors = serve.rebuild(content_root)
         self.assertIsNone(graph)
         self.assertEqual(errors[0], "build crashed:")
         self.assertTrue(any("SyntaxError" in line for line in errors), errors)

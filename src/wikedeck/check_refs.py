@@ -1,10 +1,5 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.11"
-# dependencies = []
-# ///
 # ABOUTME: Checks data/refs.bib harder than the build: near-duplicates, broken encoding, Scholar artefacts, and, online, Crossref and arXiv.
-# ABOUTME: Entry point: `tools/check_refs.py [KEY ...]` (offline), `--online` (also ask Crossref and arXiv).
+# ABOUTME: Entry point: `wikedeck refs [KEY ...]` (offline), `--online` (also ask Crossref and arXiv); run in the content repository, or name it with --content-root.
 """Check the reference registry.
 
 Offline, on top of everything the build rejects:
@@ -37,10 +32,10 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 
-import build
-from bib import RefProblem, Refs, Bib
+from wikedeck import build
+from wikedeck.bib import RefProblem, Refs, Bib
 
-_REFS = build.DATA / "refs.bib"
+_REFS_FILE = "refs.bib"
 _USER_AGENT = "deck-check-refs/1 (python urllib)"
 # Title similarity (0..1, after folding). At or above _SAME_TITLE two titles name one paper;
 # below _OTHER_PAPER a DOI's own title says it points at another paper; in between is
@@ -242,8 +237,7 @@ class _Online:
 # ==== presentation ====
 
 
-def _report(findings: list[RefProblem]) -> tuple[int, int]:
-    where = str(_REFS.relative_to(build.ROOT))
+def _report(findings: list[RefProblem], where: str) -> tuple[int, int]:
     for problem in sorted(findings, key=lambda finding: (finding.line, finding.level != "error", finding.message)):
         print(f"{problem.level:5}  {problem.text(where)}")
     errors = sum(finding.level == "error" for finding in findings)
@@ -253,14 +247,17 @@ def _report(findings: list[RefProblem]) -> tuple[int, int]:
 # ==== CLI ====
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Check data/refs.bib (see the module docstring).")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="wikedeck refs", description="Check data/refs.bib (see the module docstring).")
     parser.add_argument("keys", nargs="*", help="check only these keys (default: all)")
     parser.add_argument("--online", action="store_true", help="also ask Crossref and arXiv")
-    args = parser.parse_args()
+    build.add_content_root(parser)
+    args = parser.parse_args(argv)
+    data_root = build.content_root_of(args) / build.DATA_DIR
+    refs_path = data_root / _REFS_FILE
 
-    refs, problems = Refs.load(_REFS)
-    entries, _ = Bib.parse(_REFS.read_text(encoding="utf-8"))
+    refs, problems = Refs.load(refs_path)
+    entries, _ = Bib.parse(refs_path.read_text(encoding="utf-8"))
     raw = {entry["_key"]: entry for entry in entries if entry["_key"]}
     unknown = [key for key in args.keys if key not in raw]
     if unknown:
@@ -271,7 +268,7 @@ def main() -> int:
     # File-level problems (no key) always show; they can hide entries.
     findings = [problem for problem in problems if not problem.key or problem.key in selected]
     findings += Offline.findings(refs, raw, selected)
-    graph, _ = build.build()
+    graph, _ = build.build(data_root)
     uncited = set(graph["meta"]["uncited_refs"]) if graph else set()
     findings += [_found("warn", ref, "cited by no page") for ref in refs if ref["id"] in uncited & selected]
 
@@ -280,7 +277,7 @@ def main() -> int:
         print(f"asking Crossref and arXiv about {len(checked)} entries...", file=sys.stderr)
         findings += _Online.findings(checked)
 
-    errors, warnings = _report(findings)
+    errors, warnings = _report(findings, f"{build.DATA_DIR}/{_REFS_FILE}")
     scope = "offline and online" if args.online else "offline"
     print(f"{len(checked)} entries checked ({scope}): {errors} error(s), {warnings} warning(s)")
     return 1 if errors else 0

@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from browser_case import BrowserCase
+from fixture_case import FixtureCase
 from site_fixture import PAGES, PRESENT_OVERRIDES, tall_demo, write_data
 
 # The talk's path over the fixture's deck (site_fixture.PRESENT_OVERRIDES); its top page has no slides, so the walk opens on the top diagram.
@@ -12,7 +12,7 @@ PATH = ["#p=first-argument&s=diagram", "#p=p-bit-array&s=1", "#p=p-bit-array&s=2
 DEMO_HEIGHT = 1200  # taller than the canvas, so it must scale down
 
 
-class Present(BrowserCase):
+class Present(FixtureCase):
     """The fixture with a deck and slides, presented."""
 
     @classmethod
@@ -564,7 +564,7 @@ class Present(BrowserCase):
 
 
 
-class PresentBlockWithNoPage(BrowserCase):
+class PresentBlockWithNoPage(FixtureCase):
     """The fixture's deck with its middle block naming no page: it is only the diagram of its blocks."""
 
     present, settled, press, hash, diagram_blocks, status = (Present.present, Present.settled, Present.press, Present.hash,
@@ -600,7 +600,7 @@ class PresentBlockWithNoPage(BrowserCase):
 
 
 
-class PresentRowsAndPlainParent(BrowserCase):
+class PresentRowsAndPlainParent(FixtureCase):
     """The fixture's deck with its top blocks in two rows, no returning block, and the middle block with blocks but
     no diagram of its own: a plain box, walked as its page and then its block."""
 
@@ -643,7 +643,7 @@ class PresentRowsAndPlainParent(BrowserCase):
 
 
 
-class PresentEquationDiagram(BrowserCase):
+class PresentEquationDiagram(FixtureCase):
     """The fixture's deck with the sweep's diagram answering an equation: one block shows it, the clock takes one of
     its terms, and the clock's row caption colours that term too."""
 
@@ -687,7 +687,7 @@ class PresentEquationDiagram(BrowserCase):
 
 
 
-class PresentPlaceholders(BrowserCase):
+class PresentPlaceholders(FixtureCase):
     """The fixture's deck with its first and returning blocks naming neither page nor blocks: placeholders, stations of
     the loop not built yet."""
 
@@ -730,7 +730,7 @@ class PresentPlaceholders(BrowserCase):
 
 
 
-class PresentGroups(BrowserCase):
+class PresentGroups(FixtureCase):
     """The fixture's deck with its two top blocks in a group each: frames, drawn only."""
 
     present, settled, press, hash, diagram_blocks, status = (Present.present, Present.settled, Present.press, Present.hash,
@@ -768,7 +768,7 @@ class PresentGroups(BrowserCase):
         self.present("p=p-bit-array&s=2")
         self.assertEqual(self.status(), "Array 2")
 
-class PresentSetupSlides(BrowserCase):
+class PresentSetupSlides(FixtureCase):
     """The fixture's deck with a top label and slides on its top page and on the sweep's: each page's slides lead up to
     its diagram, so the talk opens on the setup slides, then the top diagram, then the first block."""
 
@@ -820,7 +820,7 @@ class PresentSetupSlides(BrowserCase):
             self.page.wait_for_selector("#present", state="hidden")
 
 
-class PresentDiagramFirst(BrowserCase):
+class PresentDiagramFirst(FixtureCase):
     """The fixture's deck with `diagram_first` and slides on its top page: the talk opens on the top diagram, then the top
     page's slides, then enters the first block through the diagram again, lit on it."""
 

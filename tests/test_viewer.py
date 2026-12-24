@@ -4,10 +4,10 @@ import re
 import unittest
 import zlib
 
-from browser_case import BrowserCase
+from fixture_case import FixtureCase
 
 
-class Viewer(BrowserCase):
+class Viewer(FixtureCase):
     """The fixture, opened from disk and as the bundle."""
 
     def heading_offset(self, slug):

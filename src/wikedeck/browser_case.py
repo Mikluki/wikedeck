@@ -1,13 +1,11 @@
-# ABOUTME: What every browser test shares: a data/ tree built into a temp copy of site/ (and the one-file bundle) once per class, one headless Chromium, a fresh 1600 × 900 page per test, and any page or console error failing the test.
-# ABOUTME: Entry point: subclass BrowserCase; `data_root(root)` names the tree to build (the fixture by default); `open(hash, base)` opens the viewer. Under plain `just test` (no Playwright) the subclasses skip; `just test-all` makes that an error.
+# ABOUTME: What every browser check shares: a data/ tree built into a temp site/ (and the one-file bundle) once per class, one headless Chromium, a fresh 1600 × 900 page per test, and any page or console error failing the test.
+# ABOUTME: Entry point: subclass BrowserCase and name the tree in `data_root(root)` (the engine's tests: FixtureCase, the fixture; `wikedeck slides-fit`: the content repository's data/); `open(hash, base)` opens the viewer. Without Playwright the subclasses skip; VIEWER_BROWSER_TESTS=required makes that an error.
 import os
-import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
-import build
-from site_fixture import write_data
+from wikedeck import build
 
 try:
     from playwright.sync_api import Error as PlaywrightError
@@ -15,43 +13,39 @@ try:
 except ImportError:
     sync_playwright = None
 
-_INSTALL = "uv run --with playwright==<the justfile's pin> playwright install chromium-headless-shell"
+INSTALL = ("Playwright comes with wikedeck's `browser` extra (`just install` in wikedeck); its browser once with "
+           "`uvx --from playwright==<the pin in wikedeck's pyproject.toml> playwright install chromium-headless-shell`")
 # Set by `just test-all`: the suite must run, so a missing Playwright or browser fails it instead of skipping it.
 _REQUIRED = os.environ.get("VIEWER_BROWSER_TESTS") == "required"
-_SITE_PARTS = ("index.html", "style", "app", "vendor")
 
 
-@unittest.skipIf(sync_playwright is None and not _REQUIRED, f"Playwright is not installed; run `just test-all` ({_INSTALL})")
+@unittest.skipIf(sync_playwright is None and not _REQUIRED, f"Playwright is not installed ({INSTALL})")
 class BrowserCase(unittest.TestCase):
-    """Builds `data_root` into a copy of site/ (and the bundle) once, then opens pages in one headless browser."""
+    """Builds `data_root` into a temp site/ (and the bundle) once, then opens pages in one headless browser."""
 
     @classmethod
     def data_root(cls, root: Path) -> Path:
-        """The data/ tree this class's tests open: the fixture, written under `root`."""
-        return write_data(root)
+        """The data/ tree this class's tests open; `root` is a temp folder it may write that tree under."""
+        raise NotImplementedError(f"{cls.__name__} names the data/ tree it opens in data_root()")
 
     @classmethod
     def setUpClass(cls):
         if sync_playwright is None:
-            raise RuntimeError(f"VIEWER_BROWSER_TESTS=required but Playwright is not installed ({_INSTALL})")
+            raise RuntimeError(f"VIEWER_BROWSER_TESTS=required but Playwright is not installed ({INSTALL})")
         cls.folder = tempfile.TemporaryDirectory()
         root = Path(cls.folder.name)
         cls.graph, errors = build.build(cls.data_root(root))
         assert not errors, list(errors)
-        cls.site = root / "site"
-        cls.site.mkdir()
-        for part in _SITE_PARTS:
-            source = build.SITE / part
-            (shutil.copytree if source.is_dir() else shutil.copyfile)(source, cls.site / part)
+        cls.site = root / build.SITE_DIR
         build.Write.site(cls.graph, cls.site)
-        cls.bundle = build.Write.bundle(cls.site, root / "dist")
+        cls.bundle = build.Write.bundle(cls.site, root / build.DIST_DIR)
         cls.playwright = sync_playwright().start()
         try:
             cls.browser = cls.playwright.chromium.launch()
         except PlaywrightError as error:
             cls.playwright.stop()
             cls.folder.cleanup()
-            problem = f"no browser for this Playwright ({_INSTALL}): {str(error).splitlines()[0]}"
+            problem = f"no browser for this Playwright ({INSTALL}): {str(error).splitlines()[0]}"
             if _REQUIRED:
                 raise RuntimeError("VIEWER_BROWSER_TESTS=required but " + problem) from error
             raise unittest.SkipTest(problem)

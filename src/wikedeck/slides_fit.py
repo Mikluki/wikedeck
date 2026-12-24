@@ -1,14 +1,11 @@
-# ABOUTME: The fit check of the real deck (data/, not the fixture: it checks the content): every formula of every page must render (KaTeX), and every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table or code scrolling sideways, no formula wider than the slide, no scroller anywhere on it, a status line that is not cut), and every label of every diagram of the deck must fit its block, every quantity its arrow, every row caption its row and every group's name its frame, and the diagram the canvas. A failure names the page and the slide.
-# ABOUTME: Entry point: `just slides-fit` (this check alone; `just slides-fit device rooftop-basis` limits it to those pages) or `just test-all` (with the rest of the browser suite).
-import os
+# ABOUTME: The fit check of a content repository's deck (its data/, not the fixture: it checks the content): every formula of every page must render (KaTeX), and every slide of every page, presented on the 16:9 canvas, must fit it (no text pushed past its foot or edge, no figure or demo squeezed below its floor, no table or code scrolling sideways, no formula wider than the slide, no scroller anywhere on it, a status line that is not cut), and every label of every diagram of the deck must fit its block, every quantity its arrow, every row caption its row and every group's name its frame, and the diagram the canvas. A failure names the page and the slide.
+# ABOUTME: Entry point: `wikedeck slides-fit` in the content repository (`wikedeck slides-fit device rooftop-basis` limits it to those pages); needs Playwright and its browser, and a skip is a failure.
+import argparse
+import sys
 import unittest
 from pathlib import Path
 
-import build
-from browser_case import BrowserCase
-
-# `just slides-fit <page id>...` passes the page ids here; none: every page.
-_PAGES = os.environ.get("SLIDES_FIT_PAGES", "").split()
+from wikedeck import browser_case, build
 
 # What does not fit on the slide on the canvas, as sentences; none when it fits.
 _SLIDE_OVERFLOW = """() => {
@@ -67,12 +64,16 @@ _LABEL_OVERFLOW = """() => {
 }"""
 
 
-class SlidesFit(BrowserCase):
-    """The real deck's slides and diagrams, each on the canvas."""
+class SlidesFit(browser_case.BrowserCase):
+    """A content repository's slides and diagrams, each on the canvas."""
+
+    # Set by main(): the content repository, and the page ids to limit the check to (none: every page).
+    content_root: Path
+    page_ids: list[str] = []
 
     @classmethod
     def data_root(cls, root: Path) -> Path:
-        return build.DATA
+        return cls.content_root / build.DATA_DIR
 
     def show(self, route):
         """Present `route` (page, slide) and wait until its canvas has settled."""
@@ -85,14 +86,14 @@ class SlidesFit(BrowserCase):
         self.open()
         problems, slide_count = [], 0
         for page in self.graph["pages"]:
-            if _PAGES and page["id"] not in _PAGES:
+            if self.page_ids and page["id"] not in self.page_ids:
                 continue
             for number in range(1, len(page["slides"]) + 1):
                 self.show({"page": page["id"], "slide": number})
                 slide_count += 1
                 problems += [f"{page['source']} slide {number}: {problem}" for problem in self.page.evaluate(_SLIDE_OVERFLOW)]
         diagram_pages = [page_id for page_id in self.page.evaluate("VIEWER.deck.path.filter((stop) => stop.slide === 'diagram' && !stop.lit).map((stop) => stop.page)")
-                         if not _PAGES or page_id in _PAGES]
+                         if not self.page_ids or page_id in self.page_ids]
         for page_id in diagram_pages:
             self.show({"page": page_id, "slide": "diagram"})
             problems += [f"data/deck.toml, the diagram of {page_id!r}: {problem}" for problem in self.page.evaluate(_LABEL_OVERFLOW)]
@@ -105,11 +106,11 @@ class SlidesFit(BrowserCase):
         self.open()
         problems = []
         for page in self.graph["pages"]:
-            if _PAGES and page["id"] not in _PAGES:
+            if self.page_ids and page["id"] not in self.page_ids:
                 continue
             self.page.evaluate("(pageId) => VIEWER.frame.go({ page: pageId })", page["id"])
             self.page.wait_for_function("(pageId) => document.getElementById('page').dataset.page === pageId", arg=page["id"])
-            source = (build.ROOT / page["source"]).read_text(encoding="utf-8").split("\n")
+            source = (self.content_root / page["source"]).read_text(encoding="utf-8").split("\n")
             for tex, message in self.page.evaluate("Array.from(document.querySelectorAll('#page .math-error')).map((error) => [error.textContent, error.title])"):
                 probe = tex.strip("$").strip()[:40]
                 line = next((number for number, text in enumerate(source, 1) if probe and probe in text), "?")
@@ -117,5 +118,20 @@ class SlidesFit(BrowserCase):
         self.assertEqual(problems, [], "\nKaTeX rejects these formulas:\n" + "\n".join(problems))
 
 
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="wikedeck slides-fit", description="Does every slide fit the 16:9 canvas, every formula render, and every deck label fit its block?")
+    parser.add_argument("page_ids", nargs="*", help="limit the check to these pages (default: every page)")
+    build.add_content_root(parser)
+    args = parser.parse_args(argv)
+    if browser_case.sync_playwright is None:
+        print(f"slides-fit needs Playwright: {browser_case.INSTALL}", file=sys.stderr)
+        return 2
+    SlidesFit.content_root = build.content_root_of(args)
+    SlidesFit.page_ids = args.page_ids
+    result = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.loadTestsFromTestCase(SlidesFit))
+    # A skip here means no browser: the check did not run, which is no pass.
+    return 0 if result.wasSuccessful() and not result.skipped else 1
+
+
 if __name__ == "__main__":
-    unittest.main()
+    sys.exit(main())

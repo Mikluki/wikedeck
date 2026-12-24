@@ -1,13 +1,8 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.11"
-# dependencies = []
-# ///
-# ABOUTME: Compiles the data/ tree (pages, schema, refs, figures, demos) into the one JSON file the viewer reads; any error and nothing is written.
-# ABOUTME: Entry point: `tools/build.py` (write site/data/), `--check` (validate only), `--bundle` (also dist/deck.html, one file to send).
+# ABOUTME: Compiles a content repository's data/ tree (pages, schema, refs, figures, demos) into the one JSON file the viewer reads; any error and nothing is written.
+# ABOUTME: Entry point: `wikedeck build` (write site/: the viewer and site/data/), `wikedeck check` (validate only), `wikedeck bundle` (also dist/deck.html, one file to send); run in the content repository, or name it with --content-root.
 """Build the deck and its pages.
 
-Source (data/, the only thing an author edits):
+Source (data/ of the content repository, the only thing an author edits):
 
     schema.toml              [meta] title and landing page, the kinds (label, colour token) and the number sources
     deck.toml                optional: the talk's map, a tree of blocks (label, page) that present mode draws and walks
@@ -19,7 +14,7 @@ Source (data/, the only thing an author edits):
     demos/                   interactive demos, one self-contained HTML file each, embedded the way a
                              figure is: ![what it shows](demos/x.html); the viewer runs it in a sandboxed iframe
 
-Output (site/data/, never edited by hand):
+Output (site/ of the content repository, never edited by hand: a copy of the viewer, and in site/data/):
 
     graph.json   every page (its slides and reference part), its headings, the mentions between pages, the refs, the
                  deck; the viewer's only input
@@ -43,13 +38,16 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
-from bib import REF_KEY, Refs
+from wikedeck.bib import REF_KEY, Refs
 
-ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
-SITE = ROOT / "site"
-DIST = ROOT / "dist"
-TOKENS_CSS = SITE / "style" / "tokens.css"
+# The viewer's source, shipped inside the package; a build copies it into the content repository's site/.
+VIEWER = Path(__file__).resolve().parent / "viewer"
+VIEWER_PARTS = ("index.html", "style", "app", "vendor")
+TOKENS_CSS = VIEWER / "style" / "tokens.css"
+# A content repository: data/ is its source, site/ (the viewer and site/data/) and dist/ what a build writes.
+DATA_DIR = "data"
+SITE_DIR = "site"
+DIST_DIR = "dist"
 
 PAGES_DIR = "pages"
 FIGURES_DIR = "figures"
@@ -137,7 +135,7 @@ def listed(names) -> str:
 
 def slug(text: str) -> str:
     """A heading's anchor: accents folded, anything not ASCII dropped, lower case, every run of
-    other characters one `-`, none at either end. site/app/model.js (`model.slug`) computes the same."""
+    other characters one `-`, none at either end. viewer/app/model.js (`model.slug`) computes the same."""
     folded = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"[^a-z0-9]+", "-", folded.lower()).strip("-")
 
@@ -553,7 +551,7 @@ def check_schema(schema: dict, where: str, tokens: set[str], errors: Errors) -> 
             errors.add(where, f"kind {kind_id!r} needs a label")
         colour = kind.get("colour")
         if not isinstance(colour, str) or colour not in tokens:
-            errors.add(where, f"kind {kind_id!r}: colour = {colour!r} is not a token in site/style/tokens.css (e.g. \"cat-1\")")
+            errors.add(where, f"kind {kind_id!r}: colour = {colour!r} is not a token in wikedeck's viewer/style/tokens.css (e.g. \"cat-1\")")
         if kind_id in kinds:
             errors.add(where, f"kind {kind_id!r} is declared twice")
         pinned = kind.get("pinned", [])
@@ -1021,7 +1019,7 @@ class Graph(dict):
     demo_sources: dict
 
 
-def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph, Errors]:
+def build(data_root: Path, tokens_css: Path = TOKENS_CSS) -> tuple[Graph, Errors]:
     """The graph from one data/ tree, and every error found in it (any error: write nothing)."""
     errors = Errors()
     base = data_root.parent
@@ -1149,7 +1147,7 @@ def build(data_root: Path = DATA, tokens_css: Path = TOKENS_CSS) -> tuple[Graph,
 
 
 class Write:
-    # The page's data script (site/index.html), which the bundle writes from graph.json with its figures inlined.
+    # The page's data script (viewer/index.html), which the bundle writes from graph.json with its figures inlined.
     GRAPH_SCRIPT = "data/graph.js"
     STYLE_ASSET_MEDIA_TYPES = {".woff2": "font/woff2"}
     STYLE_ASSET_URL = re.compile(r"url\(\s*(['\"]?)([^'\")]+)\1\s*\)")
@@ -1162,8 +1160,16 @@ class Write:
         return f"data:{media_type};base64,{base64.b64encode(path.read_bytes()).decode('ascii')}"
 
     @staticmethod
-    def site(graph: Graph, site_root: Path = SITE):
-        """graph.json, graph.js, the figures and the demos (their folders are rewritten, so a dropped file goes)."""
+    def site(graph: Graph, site_root: Path):
+        """The viewer, then graph.json, graph.js, the figures and the demos (every folder is rewritten, so a dropped file goes)."""
+        site_root.mkdir(parents=True, exist_ok=True)
+        for part in VIEWER_PARTS:
+            target = site_root / part
+            if (VIEWER / part).is_dir():
+                shutil.rmtree(target, ignore_errors=True)
+                shutil.copytree(VIEWER / part, target)
+            else:
+                shutil.copyfile(VIEWER / part, target)
         out = site_root / "data"
         out.mkdir(parents=True, exist_ok=True)
         text = json.dumps(graph, ensure_ascii=False, indent=1)
@@ -1199,7 +1205,7 @@ class Write:
         return Write.STYLE_ASSET_URL.sub(asset, stylesheet.read_text(encoding="utf-8"))
 
     @staticmethod
-    def bundle(site_root: Path = SITE, dist_root: Path = DIST) -> Path:
+    def bundle(site_root: Path, dist_root: Path) -> Path:
         """index.html with every local script and stylesheet inlined (data, figures, demos and fonts included)."""
         html = (site_root / "index.html").read_text(encoding="utf-8")
 
@@ -1222,13 +1228,29 @@ class Write:
 # ==== CLI ====
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Build the deck and its pages: data/ -> site/data/graph.json.")
-    parser.add_argument("--check", action="store_true", help="validate only, write nothing")
-    parser.add_argument("--bundle", action="store_true", help=f"also write dist/{BUNDLE_NAME}, one self-contained file")
-    args = parser.parse_args()
+def add_content_root(parser: argparse.ArgumentParser) -> None:
+    """The --content-root option every command shares: the repository whose data/ it reads."""
+    parser.add_argument("--content-root", type=Path, default=Path.cwd(),
+                        help=f"the content repository, the one holding {DATA_DIR}/ (default: the current directory)")
 
-    graph, errors = build()
+
+def content_root_of(args: argparse.Namespace) -> Path:
+    """The --content-root given, resolved; one without data/ stops the command with a message saying so."""
+    content_root = args.content_root.resolve()
+    if not (content_root / DATA_DIR).is_dir():
+        raise SystemExit(f"{content_root} holds no {DATA_DIR}/: run wikedeck in a content repository, or name one with --content-root")
+    return content_root
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="wikedeck build", description="Build the deck and its pages: data/ -> site/ (the viewer and site/data/graph.json).")
+    parser.add_argument("--check", action="store_true", help="validate only, write nothing")
+    parser.add_argument("--bundle", action="store_true", help=f"also write {DIST_DIR}/{BUNDLE_NAME}, one self-contained file")
+    add_content_root(parser)
+    args = parser.parse_args(argv)
+    content_root = content_root_of(args)
+
+    graph, errors = build(content_root / DATA_DIR)
     if errors:
         for error in errors:
             print(f"error: {error}", file=sys.stderr)
@@ -1242,11 +1264,11 @@ def main() -> int:
     if args.check:
         print(f"ok: {summary}")
         return 0
-    Write.site(graph)
-    print(f"wrote site/data/graph.json: {summary}")
+    Write.site(graph, content_root / SITE_DIR)
+    print(f"wrote {SITE_DIR}/ and {SITE_DIR}/data/graph.json: {summary}")
     if args.bundle:
-        path = Write.bundle()
-        print(f"wrote {path.relative_to(ROOT)} ({path.stat().st_size // 1024} KB)")
+        path = Write.bundle(content_root / SITE_DIR, content_root / DIST_DIR)
+        print(f"wrote {path.relative_to(content_root)} ({path.stat().st_size // 1024} KB)")
     return 0
 
 

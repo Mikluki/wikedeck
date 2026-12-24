@@ -1,5 +1,5 @@
 # ABOUTME: A small data/ tree in the page format (schema, refs, six pages across the kinds (two open ones, so a kind's pages can be listed and narrowed), linking each other, with headings, tables, math, numbers (a rerun among them), a unit with exponents, figures, a demo (also in a note) and notes), written to a temp dir for tests; and, for present mode, a deck and slides on two pages.
-# ABOUTME: Entry point: write_data(root, overrides=None) -> the data dir; an override maps a path under data/ to new text (or None to delete it); DECK and PRESENT_OVERRIDES add the talk's map and slides; tests never read the real data/ (but test_slides_fit, which checks the content).
+# ABOUTME: Entry point: write_data(root, overrides=None) -> the data dir; an override maps a path under data/ to new text (or None to delete it); DECK and PRESENT_OVERRIDES add the talk's map and slides; tests never read a content repository (wikedeck slides-fit does: it checks the content).
 import struct
 import zlib
 from pathlib import Path
